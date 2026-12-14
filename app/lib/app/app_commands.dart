@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
@@ -33,7 +34,19 @@ const appVersion = '2.0.0';
 
 /// Every user command, shared by the menu bar, keyboard and toolbar.
 class AppCommands {
-  AppCommands(this.app, this.navigatorKey) : exporter = Exporter(app.renderer);
+  AppCommands(this.app, this.navigatorKey) : exporter = Exporter(app.renderer) {
+    // Any click while Alt is held (e.g. Alt-click zoom) cancels an Alt tap.
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+  }
+
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent) _altTap = null;
+  }
+
+  void dispose() => GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+
+  /// Alt key pressed alone (tap Left ⌥ = stroke eyedropper, Right ⌥ = fill).
+  LogicalKeyboardKey? _altTap;
 
   final AppController app;
   final GlobalKey<NavigatorState> navigatorKey;
@@ -65,10 +78,22 @@ class AppCommands {
     return nav != null && nav.canPop();
   }
 
-  bool handleKeyUp(KeyEvent e) => editor.activeTool?.onKey(e) ?? false;
+  bool handleKeyUp(KeyEvent e) {
+    final tap = _altTap;
+    _altTap = null;
+    if (tap != null && e.logicalKey == tap && !_modalOpen && !textEditingFocused()) {
+      pickColor(tap == LogicalKeyboardKey.altRight);
+      return true;
+    }
+    return editor.activeTool?.onKey(e) ?? false;
+  }
 
   bool handleKey(KeyEvent e) {
     if (_modalOpen) return false;
+    final k = e.logicalKey;
+    if (e is KeyDownEvent) {
+      _altTap = (k == LogicalKeyboardKey.altLeft || k == LogicalKeyboardKey.altRight) ? k : null;
+    }
     final combo = Keymap.comboOfEvent(e);
     if (combo == null) return false;
 
@@ -86,6 +111,10 @@ class AppCommands {
         return true;
       case 'delete' || 'backspace':
         deleteSelection();
+        return true;
+      case '[' || ']' || 'shift+[' || 'shift+]':
+        final step = (combo.startsWith('shift') ? 5 : 1) * (combo.endsWith(']') ? 1 : -1);
+        nudgeBrushSize(step.toDouble());
         return true;
     }
     // Tools get a chance (arrow nudges, Enter to commit, etc.).
@@ -156,6 +185,24 @@ class AppCommands {
       _ => next.symmetryV,
     };
     app.toasts.show('$label ${on ? 'on' : 'off'}');
+  }
+
+  /// `[` / `]`: brush size (or the selection's stroke width).
+  void nudgeBrushSize(double delta) {
+    final style = sel.readStyle();
+    if (style != null) {
+      final w = (style.width + delta).clamp(1, 60).toDouble();
+      final now = DateTime.now();
+      final merge = now.difference(_lastStyleEdit).inMilliseconds < 600;
+      _lastStyleEdit = now;
+      sel.applyStyle(ops.SetWidth(w), merge: merge);
+      app.toasts.show('Width ${w.round()}');
+      return;
+    }
+    final b = doc.project.brush;
+    final size = (b.size + delta).clamp(1, 60).toDouble();
+    doc.setBrush(b.copyWith(size: size));
+    app.toasts.show('Brush size ${size.round()}');
   }
 
   void toggleOnion() {

@@ -144,6 +144,7 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
 
   @override
   void dispose() {
+    commands.dispose();
     controller.dispose();
     super.dispose();
   }

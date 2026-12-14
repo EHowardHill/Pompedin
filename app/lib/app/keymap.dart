@@ -143,6 +143,8 @@ class Keymap extends ChangeNotifier {
     LogicalKeyboardKey.comma: 'comma',
     LogicalKeyboardKey.bracketLeft: '[',
     LogicalKeyboardKey.bracketRight: ']',
+    LogicalKeyboardKey.braceLeft: '[',
+    LogicalKeyboardKey.braceRight: ']',
   };
 
   static final _modifierKeys = {

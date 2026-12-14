@@ -1,6 +1,9 @@
 # pompedin
 
-Frame-by-frame vector animation tool, built with Tauri 2 + Rust + Paper.js.
+Frame-by-frame vector animation tool.
+
+> **The app is being rewritten in Flutter** — see [`app/`](app/README.md).
+> The Tauri 2 + Rust + Paper.js version below is the legacy 1.x app.
 
 ## Prerequisites
 

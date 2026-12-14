@@ -23,7 +23,9 @@ TextStyle inspectorTextStyle(BuildContext context, {Color? color}) =>
     MacosTheme.of(context).typography.body.copyWith(fontSize: kInspectorFontSize, color: color);
 
 Color secondaryLabelColor(BuildContext context) =>
-    MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    MacosTheme.brightnessOf(context) == Brightness.dark
+    ? const Color(0x99EBEBF5)
+    : const Color(0x993C3C43);
 
 /// Small-caps grey section title, e.g. `STROKE & FILL`.
 class SectionHeader extends StatelessWidget {

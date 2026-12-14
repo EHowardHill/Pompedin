@@ -1,6 +1,8 @@
 /// First-launch welcome card (spec §7.3).
 library;
 
+import '../inspector/widgets.dart' show secondaryLabelColor;
+
 import 'package:flutter/cupertino.dart';
 import 'package:macos_ui/macos_ui.dart';
 
@@ -29,7 +31,7 @@ class _GettingStartedCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = MacosTheme.of(context);
     final typo = theme.typography;
-    final muted = MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    final muted = secondaryLabelColor(context);
     void close() => Navigator.of(context).pop();
     return DialogPanel(
       width: 400,

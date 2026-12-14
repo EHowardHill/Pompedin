@@ -6,10 +6,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../core/geometry/bezier.dart';
 import '../../core/geometry/vec.dart';
 import '../../core/model/project.dart';
 import '../../core/model/resolve.dart';
+import '../../core/util/color.dart';
 import '../../editor/editor.dart';
 import '../../editor/tool.dart';
 import '../../editor/view_transform.dart';
@@ -51,6 +51,7 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
     super.initState();
     _ticker = createTicker(editor.tick);
     editor.addListener(_onEditor);
+    editor.overlayTick.addListener(_onEditor);
     widget.renderer.onGrainReady = () => mounted ? setState(() {}) : null;
   }
 
@@ -70,12 +71,13 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
       _ticker.stop();
     }
     final c = editor.activeTool?.cursor ?? SystemMouseCursors.basic;
-    if (c != _cursor) setState(() => _cursor = c);
+    if (c != _cursor || editor.eyedropper != null) setState(() => _cursor = c);
   }
 
   @override
   void dispose() {
     editor.removeListener(_onEditor);
+    editor.overlayTick.removeListener(_onEditor);
     _ticker.dispose();
     super.dispose();
   }
@@ -127,7 +129,29 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
     }
   }
 
+  /// Samples the rendered canvas colour under [screen] (eyedropper).
+  Future<Rgba> _sample(Offset screen) async {
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec);
+    c.translate(-screen.dx, -screen.dy);
+    c.drawColor(widget.dark ? const Color(0xFF1E1E1E) : const Color(0xFFE8E8EA), BlendMode.src);
+    _ScenePainter(editor, widget.renderer, widget.dark).paint(c, editor.view.viewport);
+    final img = await rec.endRecording().toImage(1, 1);
+    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+    img.dispose();
+    final b = data!.buffer.asUint8List();
+    return Rgba(b[0] / 255, b[1] / 255, b[2] / 255);
+  }
+
   void _onDown(PointerDownEvent e) {
+    final pick = editor.eyedropper;
+    if (pick != null) {
+      editor.cancelEyedropper();
+      if (e.buttons & kPrimaryButton != 0) {
+        _sample(e.localPosition).then(pick);
+      }
+      return;
+    }
     final nav = _navFor(e);
     if (nav != _Nav.none) {
       _nav = nav;
@@ -152,6 +176,7 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
   }
 
   void _onMove(PointerMoveEvent e) {
+    editor.hoverStage = editor.view.toStage(e.localPosition);
     if (_nav != _Nav.none) {
       _navigate(e.localPosition);
       return;
@@ -208,6 +233,7 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
   }
 
   void _onHover(PointerHoverEvent e) {
+    editor.hoverStage = editor.view.toStage(e.localPosition);
     editor.activeTool?.onHover(_ptr(e));
     editor.repaintOverlay();
   }
@@ -247,7 +273,11 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
       builder: (context, c) {
         editor.setViewport(Size(c.maxWidth, c.maxHeight));
         return MouseRegion(
-          cursor: _nav == _Nav.pan ? SystemMouseCursors.grabbing : _cursor,
+          cursor: editor.eyedropper != null
+              ? SystemMouseCursors.precise
+              : _nav == _Nav.pan
+              ? SystemMouseCursors.grabbing
+              : _cursor,
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: _onDown,
@@ -527,7 +557,3 @@ class _OverlayPainter extends CustomPainter {
   @override
   bool shouldRepaint(_OverlayPainter old) => true;
 }
-
-/// Unused import guard for Affine (kept for doc references).
-// ignore: unused_element
-const _affineDoc = Affine.identity;

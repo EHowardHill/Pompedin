@@ -1,0 +1,631 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:macos_ui/macos_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../core/document/document.dart';
+import '../core/model/project.dart';
+import '../core/ops/boolean_ops.dart';
+import '../core/ops/path_ops.dart' show AlignMode;
+import '../core/ops/selection_style.dart' as ops;
+import '../core/util/color.dart';
+import '../editor/editor.dart';
+import '../editor/tool.dart';
+import '../services/export/exporter.dart';
+import '../tools/selection_actions.dart';
+import '../tools/tools.dart' show selectionActions;
+import '../ui/dialogs/about_dialog.dart';
+import '../ui/dialogs/confirm.dart';
+import '../ui/dialogs/getting_started_dialog.dart';
+import '../ui/dialogs/help_dialog.dart';
+import '../ui/dialogs/shortcuts_dialog.dart';
+import '../ui/inspector/inspector.dart';
+import '../ui/inspector/widgets.dart' show secondaryLabelColor;
+import 'app_controller.dart';
+import 'keymap.dart';
+import 'tool_strip.dart';
+
+const appVersion = '2.0.0';
+
+/// Every user command, shared by the menu bar, keyboard and toolbar.
+class AppCommands {
+  AppCommands(this.app, this.navigatorKey) : exporter = Exporter(app.renderer);
+
+  final AppController app;
+  final GlobalKey<NavigatorState> navigatorKey;
+  final Exporter exporter;
+
+  final inspectorKey = GlobalKey<InspectorState>();
+
+  /// Notified when menu enablement may have changed.
+  final menuState = ValueNotifier<int>(0);
+
+  Editor get editor => app.editor;
+  Document get doc => app.doc;
+  SelectionActions get sel => selectionActions(editor);
+  BuildContext? get _ctx => navigatorKey.currentContext;
+
+  // ───────────────────────────── keyboard ─────────────────────────────
+
+  /// True while a text field (or other editable) has keyboard focus.
+  static bool textEditingFocused() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx == null) return false;
+    if (ctx.widget is EditableText) return true;
+    return ctx.findAncestorStateOfType<EditableTextState>() != null;
+  }
+
+  /// True while a modal route (dialog/sheet) sits above the main window.
+  bool get _modalOpen {
+    final nav = navigatorKey.currentState;
+    return nav != null && nav.canPop();
+  }
+
+  bool handleKeyUp(KeyEvent e) => editor.activeTool?.onKey(e) ?? false;
+
+  bool handleKey(KeyEvent e) {
+    if (_modalOpen) return false;
+    final combo = Keymap.comboOfEvent(e);
+    if (combo == null) return false;
+
+    // Fixed keys first.
+    switch (combo) {
+      case 'escape':
+        if (editor.eyedropper != null) {
+          editor.cancelEyedropper();
+          return true;
+        }
+        if (editor.activeTool?.onKey(e) ?? false) return true;
+        sel.escape();
+        doc.keySelection = {};
+        doc.touch();
+        return true;
+      case 'delete' || 'backspace':
+        deleteSelection();
+        return true;
+    }
+    // Tools get a chance (arrow nudges, Enter to commit, etc.).
+    if (editor.activeTool?.onKey(e) ?? false) return true;
+    if (e is KeyRepeatEvent && !_repeatable.contains(combo)) return true;
+
+    final action = app.keymap.actionFor(combo);
+    if (action == null) return false;
+    runAction(action);
+    return true;
+  }
+
+  static const _repeatable = {'arrowleft', 'arrowright', 'arrowup', 'arrowdown'};
+
+  void runAction(String id) {
+    for (final t in ToolId.values) {
+      if (toolActionId(t) == id) {
+        editor.setTool(t);
+        return;
+      }
+    }
+    switch (id) {
+      case 'eyedropper':
+        pickColor(false);
+      case 'play':
+        editor.togglePlay();
+      case 'next-frame':
+        nextFrame();
+      case 'prev-frame':
+        prevFrame();
+      case 'blank-key':
+        _stopThen(() => doc.addKeyframe(duplicate: false));
+      case 'dup-key':
+        _stopThen(() => doc.addKeyframe(duplicate: true));
+      case 'del-key':
+        _stopThen(doc.deleteKeyframe);
+      case 'layer-up':
+        doc.navLayer(1);
+      case 'layer-down':
+        doc.navLayer(-1);
+      case 'reset-view':
+        editor.resetView();
+      case 'fit-screen':
+        editor.fitToScreen();
+      case 'toggle-grid':
+        _brush((b) => b.copyWith(showGrid: !b.showGrid), 'Grid');
+      case 'toggle-onion':
+        toggleOnion();
+      case 'sym-h':
+        _brush((b) => b.copyWith(symmetryH: !b.symmetryH), 'Horizontal symmetry');
+      case 'sym-v':
+        _brush((b) => b.copyWith(symmetryV: !b.symmetryV), 'Vertical symmetry');
+    }
+  }
+
+  void _stopThen(VoidCallback f) {
+    editor.stop();
+    f();
+  }
+
+  void _brush(BrushSettings Function(BrushSettings b) f, String label) {
+    final before = doc.project.brush;
+    final next = f(before);
+    doc.setBrush(next);
+    final on = switch (label) {
+      'Grid' => next.showGrid,
+      'Horizontal symmetry' => next.symmetryH,
+      _ => next.symmetryV,
+    };
+    app.toasts.show('$label ${on ? 'on' : 'off'}');
+  }
+
+  void toggleOnion() {
+    final b = doc.project.brush;
+    doc.setBrush(b.copyWith(onion: !b.onion));
+    app.toasts.show('Onion skins ${!b.onion ? 'on' : 'off'}');
+  }
+
+  void nextFrame() {
+    editor.stop();
+    doc.nextFrame();
+    editor.scrubAudio();
+  }
+
+  void prevFrame() {
+    editor.stop();
+    doc.prevFrame();
+    editor.scrubAudio();
+  }
+
+  // ───────────────────────────── edit menu ─────────────────────────────
+
+  /// Runs [textAction] when a text field is focused, else [docAction].
+  void _textOr(Intent textIntent, VoidCallback docAction) {
+    if (textEditingFocused()) {
+      final ctx = FocusManager.instance.primaryFocus?.context;
+      if (ctx != null) Actions.maybeInvoke(ctx, textIntent);
+      return;
+    }
+    docAction();
+  }
+
+  void undo() => _textOr(const UndoTextIntent(SelectionChangedCause.keyboard), () {
+    editor.activeTool?.cancel();
+    editor.stop();
+    doc.undo();
+    editor.clearSelection();
+  });
+
+  void redo() => _textOr(const RedoTextIntent(SelectionChangedCause.keyboard), () {
+    editor.activeTool?.cancel();
+    editor.stop();
+    doc.redo();
+    editor.clearSelection();
+  });
+
+  void copy() => _textOr(CopySelectionTextIntent.copy, () {
+    if (sel.copy()) return;
+    if (doc.keySelection.isNotEmpty) {
+      doc.copyKeys();
+    } else {
+      final id = doc.activeId;
+      if (id != null) doc.copyFrame(id, doc.frame);
+    }
+  });
+
+  void cut() => _textOr(const CopySelectionTextIntent.cut(SelectionChangedCause.keyboard), () {
+    if (sel.cut()) return;
+    if (doc.keySelection.isNotEmpty) doc.cutKeys();
+  });
+
+  void paste() => _textOr(const PasteTextIntent(SelectionChangedCause.keyboard), () {
+    if (sel.paste()) return;
+    if (doc.hasKeyClipboard) {
+      if (doc.keySelection.isNotEmpty || doc.activeId == null) {
+        doc.pasteKeys();
+      } else {
+        doc.pasteFrame(doc.activeId!, doc.frame);
+      }
+    }
+  });
+
+  void selectAll() => _textOr(const SelectAllTextIntent(SelectionChangedCause.keyboard), () {
+    if (!editor.tool.isSelectFamily) editor.setTool(ToolId.select);
+    sel.selectAllShapes();
+  });
+
+  void deleteSelection() {
+    if (sel.deleteSelection()) return;
+    if (doc.keySelection.isNotEmpty) doc.deleteSelectedKeys();
+  }
+
+  void pathOp(bool Function(SelectionActions a) op) {
+    if (!sel.hasSelection) {
+      app.toasts.show('Select items first');
+      return;
+    }
+    op(sel);
+  }
+
+  void boolean(BoolOp op) => pathOp((a) => a.boolean(op));
+  void align(AlignMode m) => pathOp((a) => a.align(m));
+
+  // ───────────────────────────── colours ─────────────────────────────
+
+  void pickColor(bool isFill) {
+    app.toasts.show('Click the canvas to sample a ${isFill ? 'fill' : 'stroke'} colour');
+    editor.startEyedropper((c) {
+      final hex = c.toHex();
+      if (sel.hasSelection) {
+        sel.applyStyle(isFill ? ops.SetFillColor(c) : ops.SetStrokeColor(c));
+      } else {
+        final b = doc.project.brush;
+        doc.setBrush(isFill ? b.copyWith(fillColor: c) : b.copyWith(strokeColor: c));
+      }
+      app.toasts.show('${isFill ? 'Fill' : 'Stroke'} colour $hex');
+    });
+  }
+
+  SelectionStyle? _readStyle() {
+    final s = sel.readStyle();
+    if (s == null) return null;
+    return SelectionStyle(
+      count: doc.selection.length,
+      strokeColor: s.strokeColor,
+      fillColor: s.fillColor,
+      width: s.width,
+      autoStroke: s.stroke,
+      autoFill: s.fill,
+      texture: s.texture,
+    );
+  }
+
+  DateTime _lastStyleEdit = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _applyStyle(SelectionStyleChange c) {
+    // Rapid successive edits (slider drags) merge into one undo step.
+    final now = DateTime.now();
+    var merge = now.difference(_lastStyleEdit).inMilliseconds < 600;
+    _lastStyleEdit = now;
+    void apply(ops.StyleChange change) {
+      sel.applyStyle(change, merge: merge);
+      merge = true;
+    }
+
+    if (c.stroke != null) {
+      apply(ops.EnableStroke(c.stroke!, c.strokeColor ?? doc.project.brush.strokeColor));
+    } else if (c.strokeColor != null) {
+      apply(ops.SetStrokeColor(c.strokeColor!));
+    }
+    if (c.fill != null) {
+      apply(ops.EnableFill(c.fill!, c.fillColor ?? doc.project.brush.fillColor));
+    } else if (c.fillColor != null) {
+      apply(ops.SetFillColor(c.fillColor!));
+    }
+    if (c.width != null) apply(ops.SetWidth(c.width!));
+    if (c.setTexture) apply(ops.SetTexture(c.texture));
+  }
+
+  InspectorCallbacks inspectorCallbacks(BuildContext context) => InspectorCallbacks(
+    pickColor: pickColor,
+    refreshBrushes: () async {
+      final n = await app.brushes.load();
+      app.renderer.brushesChanged();
+      app.toasts.show('$n brush${n == 1 ? '' : 'es'} loaded');
+    },
+    openBrushFolder: openBrushFolder,
+    selectionStyle: _readStyle,
+    applySelectionStyle: _applyStyle,
+    loadAudio: app.loadAudio,
+    removeAudio: () => unawaited(removeAudio()),
+    onPrefsChanged: (prefs) {
+      editor.prefs = prefs;
+      unawaited(app.savePrefs());
+    },
+    theme: () => app.prefs.theme,
+    setTheme: (t) {
+      unawaited(app.prefs.setTheme(t));
+      themeMode.value = t;
+    },
+    editShortcuts: () => unawaited(editShortcuts()),
+    export: (r) => unawaited(export(r)),
+    toast: app.toasts.show,
+  );
+
+  /// 'system' | 'light' | 'dark' (listened to by the app root).
+  late final themeMode = ValueNotifier<String>(app.prefs.theme);
+
+  Future<void> openBrushFolder() async {
+    final dir = app.brushes.userFolder;
+    if (dir == null) return;
+    await Directory(dir).create(recursive: true);
+    if (Platform.isMacOS) {
+      await Process.run('open', [dir]);
+    } else if (Platform.isWindows) {
+      await Process.run('explorer', [dir]);
+    } else {
+      await Process.run('xdg-open', [dir]);
+    }
+  }
+
+  Future<void> removeAudio() async {
+    final ctx = _ctx;
+    if (ctx == null || doc.project.audio == null) return;
+    final ok = await confirm(
+      ctx,
+      title: 'Remove Audio',
+      message: 'Remove the soundtrack from this project?',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!ok) return;
+    editor.stop();
+    app.removeAudio();
+    app.toasts.show('Audio removed');
+  }
+
+  // ───────────────────────────── dialogs ─────────────────────────────
+
+  Future<void> about() async {
+    final ctx = _ctx;
+    if (ctx != null) await showAboutPompedin(ctx, version: appVersion);
+  }
+
+  Future<void> help() async {
+    final ctx = _ctx;
+    if (ctx != null) await showHelp(ctx, keymap: app.keymap);
+  }
+
+  Future<void> gettingStarted() async {
+    final ctx = _ctx;
+    if (ctx == null) return;
+    await showGettingStarted(ctx);
+    await app.prefs.setOnboarded();
+  }
+
+  Future<void> editShortcuts() async {
+    final ctx = _ctx;
+    if (ctx != null) await showShortcutsEditor(ctx, keymap: app.keymap, toast: app.toasts.show);
+  }
+
+  /// Shows an inspector page (and the inspector if hidden).
+  void showInspector(InspectorPage page) => inspectorKey.currentState?.showPage(page);
+
+  // ───────────────────────────── export ─────────────────────────────
+
+  Rgba get _bg => editor.prefs.canvasBackground;
+  bool get _transparent => editor.prefs.transparentBackground;
+
+  /// Toolbar / ⌘E shortcut: full-length MP4 at canvas size.
+  Future<void> exportVideo([BuildContext? _]) => export(
+    ExportRequest(
+      kind: ExportKind.mp4,
+      from: 0,
+      to: doc.project.length - 1,
+      scale: 1,
+      gif: GifOptions.forFps(doc.project.fps),
+      sheet: const SpritesheetOptions(),
+      preset: ExportPreset.canvas,
+    ),
+  );
+
+  bool _exporting = false;
+
+  Future<void> export(ExportRequest r) async {
+    if (_exporting) {
+      app.toasts.show('An export is already running');
+      return;
+    }
+    editor.stop();
+    final project = doc.project;
+    final range = ExportRange.fromUi(from1: r.from + 1, to1: r.to + 1, frameCount: project.length);
+    final base = doc.filePath == null ? 'animation' : p.basenameWithoutExtension(doc.filePath!);
+    _exporting = true;
+    try {
+      switch (r.kind) {
+        case ExportKind.framePng:
+          final loc = await getSaveLocation(
+            suggestedName: 'frame_${doc.frame + 1}.png',
+            acceptedTypeGroups: const [
+              XTypeGroup(label: 'PNG', extensions: ['png']),
+            ],
+          );
+          if (loc == null) return;
+          await exporter.exportPng(
+            project,
+            doc.frame,
+            _withExt(loc.path, 'png'),
+            background: _bg,
+            transparent: _transparent,
+          );
+          app.toasts.show('Frame saved');
+        case ExportKind.pngSequence:
+          final dir = await getDirectoryPath(confirmButtonText: 'Export Here');
+          if (dir == null) return;
+          final n = await _withProgress(
+            'Exporting PNG sequence…',
+            (progress, cancel) => exporter.exportSequence(
+              project,
+              dir,
+              range,
+              r.scale,
+              background: _bg,
+              transparent: _transparent,
+              progress: (d, t) => progress(d / t, 'Frame $d of $t'),
+              cancel: cancel,
+            ),
+          );
+          if (n != null) app.toasts.show('Sequence exported ($n frames)');
+        case ExportKind.gif:
+          final loc = await getSaveLocation(
+            suggestedName: '$base.gif',
+            acceptedTypeGroups: const [
+              XTypeGroup(label: 'GIF', extensions: ['gif']),
+            ],
+          );
+          if (loc == null) return;
+          final n = await _withProgress(
+            'Exporting animated GIF…',
+            (progress, cancel) => exporter.exportGif(
+              project,
+              _withExt(loc.path, 'gif'),
+              range,
+              r.scale,
+              options: r.gif,
+              background: _bg,
+              transparent: _transparent,
+              progress: (d, t) => progress(d / t * 0.8, 'Rendering frame $d of $t'),
+              onEncoding: () => progress(0.85, 'Encoding GIF…'),
+              cancel: cancel,
+            ),
+          );
+          if (n != null) app.toasts.show('GIF exported ($n frames)');
+        case ExportKind.spritesheet:
+          final (fw, fh) = exportSize(project.width, project.height, r.scale);
+          final layout = SpritesheetLayout(
+            count: range.count,
+            frameWidth: fw,
+            frameHeight: fh,
+            options: r.sheet,
+          );
+          if (layout.tooLarge) {
+            await _error(
+              'Spritesheet too large',
+              'The sheet would be ${layout.width}×${layout.height} px (limit '
+                  '$spritesheetMaxSize px). Try fewer columns or a smaller scale.',
+            );
+            return;
+          }
+          final loc = await getSaveLocation(
+            suggestedName: layout.fileName,
+            acceptedTypeGroups: const [
+              XTypeGroup(label: 'PNG', extensions: ['png']),
+            ],
+          );
+          if (loc == null) return;
+          final out = await _withProgress(
+            'Exporting spritesheet…',
+            (progress, cancel) => exporter.exportSpritesheet(
+              project,
+              _withExt(loc.path, 'png'),
+              range,
+              r.scale,
+              options: r.sheet,
+              background: _bg,
+              transparent: _transparent,
+              progress: (d, t) => progress(d / t, 'Frame $d of $t'),
+              cancel: cancel,
+            ),
+          );
+          if (out != null) {
+            app.toasts.show('Spritesheet saved (${out.cols}×${out.rows}, ${out.count} frames)');
+          }
+        case ExportKind.mp4:
+          final loc = await getSaveLocation(
+            suggestedName: '$base.mp4',
+            acceptedTypeGroups: const [
+              XTypeGroup(label: 'MPEG-4 Video', extensions: ['mp4']),
+            ],
+          );
+          if (loc == null) return;
+          final path = _withExt(loc.path, 'mp4');
+          final ok = await _withProgress('Exporting video…', (progress, cancel) async {
+            await exporter.exportMp4(
+              project,
+              path,
+              range: range,
+              scale: r.scale,
+              background: _bg,
+              transparent: _transparent,
+              progress: progress,
+              cancel: cancel,
+            );
+            return true;
+          });
+          if (ok == true) app.toasts.show('Video exported — ${p.basename(path)}');
+      }
+    } on ExportCancelled {
+      app.toasts.show('Export cancelled');
+    } on ExportException catch (e) {
+      await _error('Export failed', e.message);
+    } on Object catch (e) {
+      await _error('Export failed', '$e');
+    } finally {
+      _exporting = false;
+    }
+  }
+
+  static String _withExt(String path, String ext) =>
+      p.extension(path).toLowerCase() == '.$ext' ? path : '$path.$ext';
+
+  Future<void> _error(String title, String message) => app.prompts.showError(title, message);
+
+  /// Shows a native progress sheet with Cancel while [job] runs.
+  Future<T?> _withProgress<T>(
+    String title,
+    Future<T> Function(void Function(double, String) progress, CancelToken cancel) job,
+  ) async {
+    final ctx = _ctx;
+    final cancel = CancelToken();
+    final value = ValueNotifier<(double, String)>((0, 'Preparing…'));
+    if (ctx == null) {
+      return job((v, s) {}, cancel);
+    }
+    final nav = Navigator.of(ctx);
+    unawaited(
+      showMacosSheet<void>(
+        context: ctx,
+        barrierDismissible: false,
+        builder: (context) => _ProgressSheet(title: title, value: value, onCancel: cancel.cancel),
+      ),
+    );
+    try {
+      return await job((v, s) => value.value = (v.clamp(0, 1), s), cancel);
+    } finally {
+      nav.pop();
+      value.dispose();
+    }
+  }
+}
+
+class _ProgressSheet extends StatelessWidget {
+  const _ProgressSheet({required this.title, required this.value, required this.onCancel});
+
+  final String title;
+  final ValueNotifier<(double, String)> value;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final typo = MacosTheme.of(context).typography;
+    return MacosSheet(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 200, vertical: 220),
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ValueListenableBuilder(
+          valueListenable: value,
+          builder: (context, v, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: typo.headline),
+              const SizedBox(height: 16),
+              ProgressBar(value: v.$1 * 100),
+              const SizedBox(height: 8),
+              Text(v.$2, style: typo.caption1.copyWith(color: secondaryLabelColor(context))),
+              const SizedBox(height: 20),
+              Align(
+                alignment: Alignment.centerRight,
+                child: PushButton(
+                  controlSize: ControlSize.regular,
+                  secondary: true,
+                  onPressed: onCancel,
+                  child: const Text('Cancel'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

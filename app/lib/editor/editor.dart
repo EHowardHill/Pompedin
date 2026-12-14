@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../core/document/document.dart';
+import '../core/geometry/vec.dart';
 import '../core/model/project.dart';
 import '../core/util/color.dart';
 import 'tool.dart';
@@ -90,6 +91,23 @@ class Editor extends ChangeNotifier {
   /// Vertex (point) editing mode for the select tool.
   bool vertexMode = false;
   Set<VertexRef> selectedVertices = {};
+
+  /// Pending eyedropper: the next canvas click samples a colour into it.
+  void Function(Rgba color)? eyedropper;
+
+  /// Last pointer position over the canvas, in stage coordinates.
+  Vec? hoverStage;
+
+  void startEyedropper(void Function(Rgba color) onPick) {
+    eyedropper = onPick;
+    notifyListeners();
+  }
+
+  void cancelEyedropper() {
+    if (eyedropper == null) return;
+    eyedropper = null;
+    notifyListeners();
+  }
 
   /// Bumped whenever the canvas must repaint without a document change
   /// (tool previews, hover gizmos).

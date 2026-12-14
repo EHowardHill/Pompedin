@@ -1,6 +1,8 @@
 /// About Pompedin (spec §7.1, library list updated for the Flutter build).
 library;
 
+import '../inspector/widgets.dart' show secondaryLabelColor;
+
 import 'package:flutter/cupertino.dart';
 import 'package:macos_ui/macos_ui.dart';
 
@@ -49,7 +51,7 @@ class _AboutPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typo = MacosTheme.of(context).typography;
-    final muted = MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    final muted = secondaryLabelColor(context);
     void close() => Navigator.of(context).pop();
     return DialogPanel(
       width: 380,

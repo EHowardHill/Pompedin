@@ -1,6 +1,8 @@
 /// Pompedin documentation sheet (spec §7.2, rewritten for the macOS app).
 library;
 
+import '../inspector/widgets.dart' show secondaryLabelColor;
+
 import 'package:flutter/cupertino.dart';
 import 'package:macos_ui/macos_ui.dart';
 
@@ -170,7 +172,7 @@ class _HelpSheetState extends State<HelpSheet> {
     final theme = MacosTheme.of(context);
     final typo = theme.typography;
     final divider = theme.dividerColor;
-    final muted = MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    final muted = secondaryLabelColor(context);
     final w = size.width.clamp(0, 900).toDouble();
     final h = size.height * 0.82;
     return MacosSheet(

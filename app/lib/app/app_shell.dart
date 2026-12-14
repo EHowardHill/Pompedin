@@ -1,0 +1,254 @@
+import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+import 'package:macos_ui/macos_ui.dart';
+
+import '../editor/tool.dart';
+import '../ui/canvas/canvas_view.dart';
+import '../ui/inspector/inspector.dart';
+import '../ui/layers/layers_panel.dart';
+import '../ui/timeline/timeline.dart';
+import 'app_commands.dart';
+import 'app_controller.dart';
+import 'app_menus.dart';
+import 'split.dart';
+import 'toast.dart';
+import 'tool_strip.dart';
+
+/// The main window: layers sidebar, canvas + tool strip, timeline, and the
+/// inspector on the right, under a native unified toolbar and menu bar.
+class AppShell extends StatefulWidget {
+  const AppShell({super.key, required this.controller, required this.commands});
+
+  final AppController controller;
+  final AppCommands commands;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final _focus = FocusNode(debugLabel: 'shell');
+
+  AppController get app => widget.controller;
+  AppCommands get cmd => widget.commands;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent) {
+      return cmd.handleKeyUp(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+    if (AppCommands.textEditingFocused()) return KeyEventResult.ignored;
+    return cmd.handleKey(e) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editor = app.editor;
+    final panels = app.prefs.panels;
+    final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
+    return AppMenus(
+      commands: cmd,
+      child: Focus(
+        focusNode: _focus,
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: MacosWindow(
+          sidebar: Sidebar(
+            minWidth: 210,
+            startWidth: 230,
+            maxWidth: 360,
+            builder: (context, scroll) => LayersPanel(
+              editor: editor,
+              onImportImage: app.importImage,
+              backgroundColor: const Color(0x00000000),
+            ),
+          ),
+          endSidebar: Sidebar(
+            minWidth: 250,
+            startWidth: panels.right,
+            maxWidth: 420,
+            shownByDefault: true,
+            builder: (context, scroll) => Inspector(
+              key: cmd.inspectorKey,
+              editor: editor,
+              brushes: app.brushes,
+              callbacks: cmd.inspectorCallbacks(context),
+            ),
+          ),
+          child: MacosScaffold(
+            toolBar: _toolbar(context),
+            children: [
+              ContentArea(
+                builder: (context, _) => VerticalSplit(
+                  initialBottom: panels.bottom,
+                  onChanged: (h) => app.prefs.setPanels(panels.right, h),
+                  top: Container(
+                    color: dark ? const Color(0xFF1E1E1E) : const Color(0xFFE8E8EA),
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          child: CanvasView(editor: editor, renderer: app.renderer, dark: dark),
+                        ),
+                        Positioned(
+                          left: 10,
+                          top: 10,
+                          child: ToolStrip(editor: editor, keymap: app.keymap),
+                        ),
+                        Positioned(right: 10, bottom: 10, child: _ZoomBadge(controller: app)),
+                        Positioned.fill(child: ToastOverlay(controller: app.toasts)),
+                      ],
+                    ),
+                  ),
+                  bottom: TimelinePanel(editor: editor),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  ToolBar _toolbar(BuildContext context) {
+    final editor = app.editor;
+    return ToolBar(
+      title: ListenableBuilder(
+        listenable: app,
+        builder: (context, _) => Text(
+          app.doc.dirty ? '${app.title} — Edited' : app.title,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+      titleWidth: 260,
+      actions: [
+        ToolBarIconButton(
+          label: 'Undo',
+          icon: const MacosIcon(CupertinoIcons.arrow_uturn_left),
+          showLabel: false,
+          tooltipMessage: 'Undo (⌘Z)',
+          onPressed: cmd.undo,
+        ),
+        ToolBarIconButton(
+          label: 'Redo',
+          icon: const MacosIcon(CupertinoIcons.arrow_uturn_right),
+          showLabel: false,
+          tooltipMessage: 'Redo (⇧⌘Z)',
+          onPressed: cmd.redo,
+        ),
+        const ToolBarDivider(),
+        ToolBarIconButton(
+          label: 'Previous Frame',
+          icon: const MacosIcon(CupertinoIcons.backward_end),
+          showLabel: false,
+          tooltipMessage: 'Previous Frame (←)',
+          onPressed: cmd.prevFrame,
+        ),
+        CustomToolbarItem(
+          inToolbarBuilder: (context) => ListenableBuilder(
+            listenable: editor,
+            builder: (context, _) => MacosIconButton(
+              semanticLabel: editor.playing ? 'Pause' : 'Play',
+              icon: MacosIcon(
+                editor.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                size: 18,
+              ),
+              boxConstraints: const BoxConstraints(minWidth: 30, minHeight: 28),
+              onPressed: editor.togglePlay,
+            ),
+          ),
+        ),
+        ToolBarIconButton(
+          label: 'Next Frame',
+          icon: const MacosIcon(CupertinoIcons.forward_end),
+          showLabel: false,
+          tooltipMessage: 'Next Frame (→)',
+          onPressed: cmd.nextFrame,
+        ),
+        const ToolBarSpacer(),
+        ToolBarIconButton(
+          label: 'Onion Skins',
+          icon: const MacosIcon(CupertinoIcons.square_stack_3d_up),
+          showLabel: false,
+          tooltipMessage: 'Toggle Onion Skins (⌘L)',
+          onPressed: cmd.toggleOnion,
+        ),
+        ToolBarIconButton(
+          label: 'Fit to Screen',
+          icon: const MacosIcon(CupertinoIcons.viewfinder),
+          showLabel: false,
+          tooltipMessage: 'Fit to Screen (⇧Home)',
+          onPressed: editor.fitToScreen,
+        ),
+        ToolBarIconButton(
+          label: 'Export',
+          icon: const MacosIcon(CupertinoIcons.square_arrow_up),
+          showLabel: false,
+          tooltipMessage: 'Export Video (⌘E)',
+          onPressed: () => unawaited(cmd.exportVideo(context)),
+        ),
+        ToolBarIconButton(
+          label: 'Inspector',
+          icon: const MacosIcon(CupertinoIcons.sidebar_right),
+          showLabel: false,
+          tooltipMessage: 'Show/Hide Inspector',
+          onPressed: () => MacosWindowScope.of(context).toggleEndSidebar(),
+        ),
+      ],
+    );
+  }
+}
+
+/// Bottom-right zoom readout; click to fit.
+class _ZoomBadge extends StatelessWidget {
+  const _ZoomBadge({required this.controller});
+
+  final AppController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
+    final editor = controller.editor;
+    return ListenableBuilder(
+      listenable: editor,
+      builder: (context, _) => GestureDetector(
+        onTap: editor.fitToScreen,
+        onDoubleTap: editor.resetView,
+        child: MacosTooltip(
+          message: 'Click to fit, double-click for 100%',
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: dark ? const Color(0xCC2A2A2C) : const Color(0xE6FFFFFF),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: dark ? const Color(0x22FFFFFF) : const Color(0x14000000)),
+            ),
+            child: Text(
+              editor.view.describe(editor.project.width, editor.project.height),
+              style: TextStyle(
+                fontSize: 11,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: dark ? const Color(0xFFCCCCCC) : const Color(0xFF555555),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Kept for discoverability of tool ids in the shell.
+const shellTools = ToolId.values;

@@ -1,6 +1,8 @@
 /// Keyboard-shortcut remapping panel (spec §3.4).
 library;
 
+import '../inspector/widgets.dart' show secondaryLabelColor;
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:macos_ui/macos_ui.dart';
@@ -79,7 +81,7 @@ class _ShortcutsEditorState extends State<ShortcutsEditor> {
   @override
   Widget build(BuildContext context) {
     final typo = MacosTheme.of(context).typography;
-    final muted = MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    final muted = secondaryLabelColor(context);
     final height = MediaQuery.sizeOf(context).height;
     return DialogPanel(
       width: 460,
@@ -144,7 +146,7 @@ class _ShortcutsEditorState extends State<ShortcutsEditor> {
   }
 
   List<Widget> _group(BuildContext context, String group) {
-    final muted = MacosDynamicColor.resolve(MacosColors.secondaryLabelColor, context);
+    final muted = secondaryLabelColor(context);
     final body = MacosTheme.of(context).typography.body.copyWith(fontSize: 12);
     final divider = MacosTheme.of(context).dividerColor;
     final actions = Keymap.actions.where((a) => a.group == group).toList();

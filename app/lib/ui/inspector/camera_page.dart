@@ -102,9 +102,7 @@ class CameraPage extends StatelessWidget {
           ),
         ),
         const SectionHeader('Keys'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
+        ButtonGrid(
           children: [
             InspectorPushButton(
               key: const Key('camera.setKey'),

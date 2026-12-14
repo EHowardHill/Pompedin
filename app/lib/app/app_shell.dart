@@ -13,6 +13,7 @@ import '../ui/timeline/timeline.dart';
 import 'app_commands.dart';
 import 'app_controller.dart';
 import 'app_menus.dart';
+import 'sidebar_split.dart';
 import 'split.dart';
 import 'toast.dart';
 import 'touch.dart';
@@ -99,25 +100,25 @@ class _AppShellState extends State<AppShell> {
             startWidth: panels.right,
             maxWidth: 420,
             shownByDefault: true,
-            builder: (context, scroll) => VerticalSplit(
+            builder: (context, scroll) => SidebarSplit(
               key: const Key('sidebar.split'),
-              initialBottom: app.prefs.layersHeight,
-              minBottom: 140,
-              maxBottom: 1200,
-              minTop: 200,
-              onChanged: app.prefs.setLayersHeight,
+              doc: app.doc,
+              prefs: app.prefs,
               top: Inspector(
                 key: cmd.inspectorKey,
                 editor: editor,
                 brushes: app.brushes,
                 callbacks: cmd.inspectorCallbacks(context),
               ),
-              bottom: Column(
+              layers: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
-                    child: SectionHeader('Layers', first: true),
+                  const SizedBox(
+                    height: SidebarSplit.headerH,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: SectionHeader('Layers', first: true),
+                    ),
                   ),
                   Expanded(
                     child: LayersPanel(

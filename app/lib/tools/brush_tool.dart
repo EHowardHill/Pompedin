@@ -30,6 +30,10 @@ class BrushTool extends BaseTool {
 
   bool _drawing = false;
 
+  /// Pointer position while hovering (mouse, Pencil hover), for the brush
+  /// size outline.
+  Vec? _hover;
+
   /// Raw samples in layer space with pen pressure (1 for a mouse).
   final _samples = <({Vec point, double pressure})>[];
   late BrushSettings _cfg;
@@ -50,7 +54,17 @@ class BrushTool extends BaseTool {
   }
 
   @override
+  void onHover(ToolPointer p) {
+    _hover = p.stage;
+    editor.repaintOverlay();
+  }
+
+  @override
+  void onExit() => _hover = null;
+
+  @override
   void onDown(ToolPointer p) {
+    _hover = null;
     if (editor.playing) editor.stop();
     final layer = editableVectorLayer(doc);
     if (layer == null) return;
@@ -96,6 +110,7 @@ class BrushTool extends BaseTool {
 
   @override
   void cancel() {
+    _hover = null;
     if (!_drawing) return;
     _drawing = false;
     _samples.clear();
@@ -202,23 +217,28 @@ class BrushTool extends BaseTool {
     if (pts.length < 2) return const [];
     final tol = cfg.smoothTolerance;
     final guide = BezierPath(_fit(pts, tol, closed: false));
-    final varies = cfg.pressure || cfg.taperStart || cfg.taperEnd;
-    final f = _widthFactors();
     return [
       if (cfg.autoFill) _fillShape(BezierPath(_fit(pts, tol, closed: true), closed: true)),
-      TextureStroke(
-        guide: guide,
-        texture: cfg.texture!,
-        color: cfg.strokeColor,
-        size: cfg.size,
-        pressures: varies ? [for (final k in f) math.max(0.5, cfg.size * k)] : const [],
-        spacing: cfg.spacing,
-        rotation: cfg.rotation,
-        angleJitter: cfg.angleJitter,
-        posJitter: cfg.posJitter,
-        seed: _seed,
-      ),
+      _texture(guide),
     ];
+  }
+
+  TextureStroke _texture(BezierPath guide, {bool live = false}) {
+    final cfg = _cfg;
+    final varies = cfg.pressure || cfg.taperStart || cfg.taperEnd;
+    final f = varies ? _widthFactors(live: live) : const <double>[];
+    return TextureStroke(
+      guide: guide,
+      texture: cfg.texture!,
+      color: cfg.strokeColor,
+      size: cfg.size,
+      pressures: [for (final k in f) math.max(0.5, cfg.size * k)],
+      spacing: cfg.spacing,
+      rotation: cfg.rotation,
+      angleJitter: cfg.angleJitter,
+      posJitter: cfg.posJitter,
+      seed: _seed,
+    );
   }
 
   void _commit(List<Shape> created) {
@@ -256,6 +276,14 @@ class BrushTool extends BaseTool {
   void paintOverlay(Canvas canvas, Size size) {
     if (!_drawing) {
       paintSelection(canvas, this);
+      final h = _hover;
+      if (h != null) {
+        // The brush's footprint, in a colour that shows on light and dark.
+        final r = math.max(project.brush.size / 2 * zoom * layerMatrix.scaleFactor, 1.5);
+        final o = screenOf(h);
+        canvas.drawCircle(o, r + 0.5, strokePaint(const Color(0x99FFFFFF), 1));
+        canvas.drawCircle(o, r, strokePaint(const Color(0xB3000000), 1));
+      }
       return;
     }
     canvas.save();
@@ -269,10 +297,24 @@ class BrushTool extends BaseTool {
       );
     }
     if (_usingTex) {
-      canvas.drawPath(
-        polylinePath(pts),
-        strokePaint(toColor(cfg.strokeColor, 0.35), 2)..strokeCap = ui.StrokeCap.round,
-      );
+      final painter = editor.shapePainter;
+      final live = cfg.liveTexture && painter != null && painter.brushes[cfg.texture!] != null;
+      if (live && pts.length >= 2) {
+        // Stamp the texture along the raw samples as the stroke grows
+        // (stamps are laid out from the start, so they stay put); the
+        // committed stroke uses the smoothed fit.
+        painter.paintShape(
+          canvas,
+          _texture(BezierPath([for (final p in pts) Segment(p)]), live: true),
+        );
+      }
+      if (!live || cfg.showGuide) {
+        canvas.drawPath(
+          polylinePath(pts),
+          strokePaint(toColor(cfg.strokeColor, live ? 0.5 : 0.35), live ? 1 / editor.view.zoom : 2)
+            ..strokeCap = ui.StrokeCap.round,
+        );
+      }
     } else if (cfg.autoStroke) {
       // The live stroke is the final outline (start taper included), so
       // it doesn't jump on release apart from the smoothing fit.

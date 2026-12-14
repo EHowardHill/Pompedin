@@ -7,6 +7,7 @@ import '../core/document/document.dart';
 import '../core/geometry/vec.dart';
 import '../core/model/project.dart';
 import '../core/util/color.dart';
+import '../render/shape_painter.dart' show ShapePainter;
 import 'tool.dart';
 import 'view_transform.dart';
 
@@ -90,6 +91,10 @@ class Editor extends ChangeNotifier {
   ViewTransform _view = const ViewTransform();
   bool _playing = false;
   WorkspacePrefs _prefs = const WorkspacePrefs();
+
+  /// Paints shapes for tool previews (live texture strokes); set by the
+  /// app, null in bare editors.
+  ShapePainter? shapePainter;
 
   /// Vertex (point) editing mode for the select tool.
   bool vertexMode = false;

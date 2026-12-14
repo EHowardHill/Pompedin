@@ -52,6 +52,7 @@ class OnionPage extends StatelessWidget {
             key: const Key('onion.add'),
             label: 'Add Rule',
             icon: CupertinoIcons.add,
+            compact: true,
             onPressed: () => setRules([...rules, newRule]),
           ),
         ),
@@ -141,7 +142,10 @@ class _RuleCard extends StatelessWidget {
                 },
               ),
               const SizedBox(width: 6),
+              // Most of the free space, so it only shrinks when the
+              // sidebar is really narrow.
               Flexible(
+                flex: 20,
                 child: InspectorPopup<bool>(
                   key: Key('onion.rule.$index.layer'),
                   value: rule.above,

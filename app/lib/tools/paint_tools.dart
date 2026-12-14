@@ -58,6 +58,9 @@ class EraserTool extends BaseTool {
     _hover = null;
   }
 
+  @override
+  void onExit() => _hover = null;
+
   double get _tol => math.max(project.brush.size, 6);
 
   void _eraseAt(Vec stage) {

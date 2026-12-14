@@ -86,6 +86,13 @@ class LineWidthTool extends BaseTool {
   }
 
   @override
+  void onExit() {
+    if (_grab != null) return;
+    _hover = null;
+    _hoverShape = null;
+  }
+
+  @override
   void onDown(ToolPointer p) {
     _grab = null;
     if (editableVectorLayer(doc) == null) return;

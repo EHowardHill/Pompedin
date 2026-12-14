@@ -343,6 +343,10 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
       builder: (context, c) {
         editor.setViewport(Size(c.maxWidth, c.maxHeight));
         return MouseRegion(
+          onExit: (_) {
+            editor.activeTool?.onExit();
+            editor.repaintOverlay();
+          },
           cursor: editor.eyedropper != null
               ? SystemMouseCursors.precise
               : _nav == _Nav.pan

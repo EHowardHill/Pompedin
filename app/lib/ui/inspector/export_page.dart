@@ -201,17 +201,13 @@ class _ExportPageState extends State<ExportPage> {
           ),
         ),
         const SectionHeader('Export'),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            exportButton(ExportKind.framePng),
-            exportButton(ExportKind.pngSequence),
-            exportButton(ExportKind.mp4),
-          ],
+        ButtonGrid(columns: 1, children: [exportButton(ExportKind.mp4, primary: true)]),
+        const SizedBox(height: 6),
+        ButtonGrid(
+          children: [exportButton(ExportKind.framePng), exportButton(ExportKind.pngSequence)],
         ),
         Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: const EdgeInsets.only(top: 6),
           child: Text(
             'Frame PNG uses the current frame at canvas size; video always renders every '
             'frame at canvas size with the soundtrack.',
@@ -244,7 +240,10 @@ class _ExportPageState extends State<ExportPage> {
             onChanged: (v) => _edit(() => m.gifColors = v),
           ),
         ),
-        LabeledRow(label: '', child: exportButton(ExportKind.gif)),
+        LabeledRow(
+          label: '',
+          child: ButtonGrid(columns: 1, children: [exportButton(ExportKind.gif)]),
+        ),
         const SectionHeader('Spritesheet'),
         LabeledRow(
           label: 'Columns',
@@ -269,7 +268,10 @@ class _ExportPageState extends State<ExportPage> {
             onChanged: (v) => _edit(() => m.sheetPad = v.round()),
           ),
         ),
-        LabeledRow(label: '', child: exportButton(ExportKind.spritesheet)),
+        LabeledRow(
+          label: '',
+          child: ButtonGrid(columns: 1, children: [exportButton(ExportKind.spritesheet)]),
+        ),
       ],
     );
   }

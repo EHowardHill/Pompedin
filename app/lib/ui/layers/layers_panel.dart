@@ -13,6 +13,12 @@ import 'layer_settings_dialog.dart';
 import 'tag_colors.dart';
 
 const double kLayerRowH = 26;
+
+/// Height of the opacity bar above the rows.
+const double kLayerOpacityBarH = 34;
+
+/// Height of the button bar below the rows.
+const double kLayerToolbarH = 32;
 const double kLayerIndent = 14;
 
 /// Where a dragged row lands relative to the target row.
@@ -28,6 +34,11 @@ DropZone dropZoneFor(LayerNode target, double fraction) {
 /// Native source-list styled layer tree with opacity control and toolbar.
 class LayersPanel extends StatefulWidget {
   const LayersPanel({super.key, required this.editor, this.onImportImage, this.backgroundColor});
+
+  /// Height that shows [rows] rows with no scrolling (bars and dividers
+  /// included).
+  static double contentHeight(int rows) =>
+      kLayerOpacityBarH + 1 + rows * kLayerRowH + 1 + kLayerToolbarH;
 
   final Editor editor;
 
@@ -282,8 +293,9 @@ class _LayersPanelState extends State<LayersPanel> {
 
   Widget _opacityBar(MacosThemeData theme, LayerNode? active) {
     final op = (active?.opacity ?? 1).clamp(0.0, 1.0);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+    return Container(
+      height: kLayerOpacityBarH,
+      padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
       child: Row(
         children: [
           Text('Opacity', style: theme.typography.body.copyWith(fontSize: 12)),
@@ -343,7 +355,7 @@ class _LayersPanelState extends State<LayersPanel> {
     );
     final id = doc.activeId;
     return SizedBox(
-      height: 32,
+      height: kLayerToolbarH,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(

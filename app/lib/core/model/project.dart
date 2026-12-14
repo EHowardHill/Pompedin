@@ -83,6 +83,7 @@ class BrushSettings {
     this.angleJitter = 100,
     this.posJitter = 0,
     this.showGuide = true,
+    this.liveTexture = true,
     this.smooth = 3,
     this.strokeColor = const Rgba(0, 0, 0),
     this.fillColor = const Rgba(0x4a / 255, 0x6f / 255, 1),
@@ -113,6 +114,10 @@ class BrushSettings {
   final double angleJitter;
   final double posJitter;
   final bool showGuide;
+
+  /// Texture brushes stamp their texture while drawing (like Moho), not
+  /// just once the stroke is finished.
+  final bool liveTexture;
 
   /// 1..5 → smoothing tolerance (see [smoothTolerance]).
   final int smooth;
@@ -156,6 +161,7 @@ class BrushSettings {
     double? angleJitter,
     double? posJitter,
     bool? showGuide,
+    bool? liveTexture,
     int? smooth,
     Rgba? strokeColor,
     Rgba? fillColor,
@@ -185,6 +191,7 @@ class BrushSettings {
     angleJitter: angleJitter ?? this.angleJitter,
     posJitter: posJitter ?? this.posJitter,
     showGuide: showGuide ?? this.showGuide,
+    liveTexture: liveTexture ?? this.liveTexture,
     smooth: smooth ?? this.smooth,
     strokeColor: strokeColor ?? this.strokeColor,
     fillColor: fillColor ?? this.fillColor,

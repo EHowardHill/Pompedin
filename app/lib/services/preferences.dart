@@ -17,6 +17,7 @@ class Preferences {
   static const _keymap = 'pompedin.keymap';
   static const _panels = 'pompedin.panels';
   static const _layersHeight = 'pompedin.layersHeight';
+  static const _layersFit = 'pompedin.layersFit';
   static const _onboarded = 'pompedin.onboarded';
   static const _recent = 'pompedin.recent';
   static const _theme = 'pompedin.theme';
@@ -82,6 +83,12 @@ class Preferences {
   double get layersHeight => (_p.getDouble(_layersHeight) ?? 320).clamp(140, 1200);
 
   Future<void> setLayersHeight(double h) => _p.setDouble(_layersHeight, h);
+
+  /// Whether the Layers panel follows its contents (rows) instead of a
+  /// height the user dragged to.
+  bool get layersFit => _p.getBool(_layersFit) ?? true;
+
+  Future<void> setLayersFit(bool fit) => _p.setBool(_layersFit, fit);
 
   Future<void> setPanels(double right, double bottom) =>
       _p.setString(_panels, jsonEncode({'right': right, 'bottom': bottom}));

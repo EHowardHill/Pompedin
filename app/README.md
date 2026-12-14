@@ -23,7 +23,11 @@ a command, and strokes draw the way Moho's Freehand tool does:
   a point's width sideways, ⌥-click resets it; ⌘D randomizes and ⌘⌥L
   resets the widths of the selected shapes.
   Strokes render on the GPU with round caps and joins, and the brush
-  preview while you draw is the final outline.
+  preview while you draw is the final outline. Texture brushes stamp
+  their texture as you draw, as in Moho.
+- **Sidebar:** the Inspector sits above Layers, which fits its rows; drag
+  the divider for your own height, drag it back near the fit or
+  double-click it to snap.
 
 Keys that Moho uses for tools Pompedin lacks (T, R, S, Z…) are left free.
 Everything can be rebound in Help › Keyboard Shortcuts….

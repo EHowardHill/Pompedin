@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
 
@@ -45,6 +46,7 @@ class _VerticalSplitState extends State<VerticalSplit> {
               cursor: SystemMouseCursors.resizeRow,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
+                dragStartBehavior: DragStartBehavior.down,
                 onVerticalDragUpdate: (d) => setState(() => _h = (h - d.delta.dy)),
                 onVerticalDragEnd: (_) => widget.onChanged?.call(_h.clamp(widget.minBottom, maxH)),
                 child: Container(

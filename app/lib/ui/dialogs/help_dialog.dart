@@ -24,9 +24,11 @@ const helpSections = <HelpSection>[
         'drawing on a frame that has no key creates one automatically, and the drawing holds '
         'until the next key.',
     [
-      'The sidebar on the right holds the Inspector above the Layers panel; drag the line '
-          'between them to share the height. The sidebar button at the right of the toolbar '
-          'hides both, leaving the whole window to the canvas and timeline.',
+      'The sidebar on the right holds the Inspector above the Layers panel. Layers sizes '
+          'itself to its rows; drag the line between them for a height of your own, and drag '
+          'it back near the fit (or double-click it) to snap Layers to its rows again. The '
+          'sidebar button at the right of the toolbar hides both, leaving the whole window to '
+          'the canvas and timeline.',
       'Inspector › Project: canvas size and presets, frame rate, length, film grain and the '
           'soundtrack.',
       'Inspector › Project › Workspace: appearance (System / Light / Dark), canvas background, '
@@ -40,6 +42,8 @@ const helpSections = <HelpSection>[
           'width at each point, like Moho; Taper Start / Taper End draw strokes that come to a '
           'point. Size, smoothing and texture brushes live in Inspector › Brush. [ and ] change '
           'the size (hold ⇧ for steps of 5).',
+      'Texture brushes stamp their texture as you draw (Inspector › Brush › Live preview); '
+          'Show guide adds the thin centre line.',
       'Every point of a stroke keeps its own width, so pressure strokes stay editable paths. '
           'Object › Path › Reset Line Width (⌘⌥L) evens them out.',
       'Eraser (E) — cuts strokes away from the active drawing.',

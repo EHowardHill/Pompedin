@@ -271,8 +271,17 @@ class BrushPage extends StatelessWidget {
           ),
         ),
         LabeledRow(
+          label: 'Live preview',
+          child: InspectorSwitch(
+            key: const Key('brush.liveTexture'),
+            value: b.liveTexture,
+            onChanged: (v) => _set(b.copyWith(liveTexture: v)),
+          ),
+        ),
+        LabeledRow(
           label: 'Show guide',
           child: InspectorSwitch(
+            key: const Key('brush.showGuide'),
             value: b.showGuide,
             onChanged: (v) => _set(b.copyWith(showGuide: v)),
           ),

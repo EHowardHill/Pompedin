@@ -261,7 +261,9 @@ class _NumberFieldState extends State<NumberField> {
       child: MacosTextField(
         controller: _controller,
         focusNode: _focus,
-        enabled: widget.enabled,
+        // macos_ui paints disabled fields light even in dark mode; dim an
+        // enabled, read-only field instead (see below).
+        readOnly: !widget.enabled,
         placeholder: widget.placeholder ?? (widget.value == null ? '—' : null),
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         style: style,
@@ -279,7 +281,7 @@ class _NumberFieldState extends State<NumberField> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          field,
+          if (widget.enabled) field else IgnorePointer(child: Opacity(opacity: 0.4, child: field)),
           if (widget.suffix != null) ...[
             const SizedBox(width: 3),
             Text(widget.suffix!, style: style.copyWith(color: secondaryLabelColor(context))),
@@ -289,6 +291,9 @@ class _NumberFieldState extends State<NumberField> {
     );
   }
 }
+
+/// Width reserved after a slider's field for its unit (%, °, px).
+const double kSliderUnitWidth = 16;
 
 /// A native slider paired with a [NumberField].
 class SliderField extends StatelessWidget {
@@ -355,9 +360,23 @@ class SliderField extends StatelessWidget {
           step: step,
           decimals: decimals,
           width: fieldWidth,
-          suffix: suffix,
           enabled: enabled,
           onChanged: onChanged,
+        ),
+        // A unit column on every row, so slider tracks and fields line
+        // up whether or not a row has a unit.
+        SizedBox(
+          width: kSliderUnitWidth,
+          child: suffix == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: Text(
+                    suffix!,
+                    style: inspectorTextStyle(context)
+                        .copyWith(color: secondaryLabelColor(context)),
+                  ),
+                ),
         ),
       ],
     );
@@ -466,6 +485,7 @@ class InspectorPushButton extends StatelessWidget {
     this.primary = false,
     this.color,
     this.icon,
+    this.compact = false,
   });
 
   final String label;
@@ -474,20 +494,53 @@ class InspectorPushButton extends StatelessWidget {
   final Color? color;
   final IconData? icon;
 
+  /// The small size, for buttons inside section headers.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
+    final text = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis);
     return PushButton(
-      controlSize: ControlSize.small,
+      controlSize: compact ? ControlSize.small : ControlSize.regular,
       secondary: !primary && color == null,
       color: color,
       onPressed: onPressed,
       child: icon == null
-          ? Text(label)
+          ? text
           : Row(
               mainAxisSize: MainAxisSize.min,
-              children: [Icon(icon, size: 11), const SizedBox(width: 4), Text(label)],
+              children: [
+                Icon(icon, size: compact ? 10 : 12),
+                const SizedBox(width: 4),
+                Flexible(child: text),
+              ],
             ),
     );
+  }
+}
+
+/// Buttons in equal-width columns, so rows of actions line up instead of
+/// wrapping raggedly.
+class ButtonGrid extends StatelessWidget {
+  const ButtonGrid({super.key, required this.children, this.columns = 2});
+
+  final List<Widget> children;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i += columns) {
+      final cells = <Widget>[];
+      for (var k = 0; k < columns; k++) {
+        if (k > 0) cells.add(const SizedBox(width: 6));
+        final j = i + k;
+        cells.add(Expanded(child: j < children.length ? children[j] : const SizedBox()));
+      }
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 6));
+      rows.add(Row(children: cells));
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows);
   }
 }
 

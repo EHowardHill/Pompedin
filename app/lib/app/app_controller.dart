@@ -53,6 +53,7 @@ class AppController extends ChangeNotifier {
     renderer = SceneRenderer(brushes: this.brushes, images: images);
     editor = Editor(doc: Document(), tools: tools, audio: audio);
     editor.prefs = prefs.workspace;
+    editor.shapePainter = renderer.shapes;
     doc.onNotice = toasts.show;
     doc.addListener(_onDoc);
     keymap.addListener(() => prefs.setKeymap(keymap.overrides));

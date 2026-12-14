@@ -155,8 +155,7 @@ class ProjectPage extends StatelessWidget {
         ),
         LabeledRow(
           label: '',
-          child: Wrap(
-            spacing: 6,
+          child: ButtonGrid(
             children: [
               InspectorPushButton(label: 'Load…', onPressed: callbacks.loadAudio),
               InspectorPushButton(
@@ -208,7 +207,7 @@ class ProjectPage extends StatelessWidget {
           child: InspectorPopup<bool>(
             key: const Key('project.tablet'),
             value: prefs.legacyTablet,
-            options: const [(false, 'Standard'), (true, 'Smoothed (legacy tablets)')],
+            options: const [(false, 'Standard'), (true, 'Smoothed')],
             onChanged: (v) {
               _setPrefs(prefs.copyWith(legacyTablet: v));
               callbacks.toast?.call('Tablet mode set to ${v ? 'Smoothed' : 'Standard'}');

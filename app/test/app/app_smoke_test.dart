@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/widgets.dart';
 import 'package:macos_ui/macos_ui.dart';
+import 'package:pompedin/app/sidebar_split.dart';
 import 'package:pompedin/app/touch.dart';
 import 'package:pompedin/editor/tool.dart';
 import 'package:pompedin/ui/canvas/canvas_view.dart';
@@ -195,18 +196,60 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('dragging the sidebar divider resizes Layers and is remembered', (tester) async {
+  testWidgets('Layers fits its rows; the divider snaps back to fit', (tester) async {
     await pumpApp(tester, const Size(1440, 900));
-    final layers = find.byType(LayersPanel);
-    final before = tester.getSize(layers).height;
-    // The 5 px divider sits right above the "LAYERS" header.
-    final header = find.text('LAYERS');
-    final divider = Offset(tester.getCenter(header).dx, tester.getTopLeft(header).dy - 6.5);
-    await tester.dragFrom(divider, const Offset(0, -80));
+    final app = tester.state<PompedinAppState>(find.byType(PompedinApp)).controller;
+    final split = tester.state<SidebarSplitState>(find.byType(SidebarSplit));
+    final layers = find.byKey(const Key('sidebar.layers'));
+    final divider = find.byKey(const Key('sidebar.divider'));
+    double height() => tester.getSize(layers).height;
+    double fit(int rows) => SidebarSplit.fitHeight(rows).clamp(SidebarSplit.minBottom, 900);
+
+    expect(split.fitted, isTrue);
+    expect(height(), fit(1));
+    // Every row shows: no scrolling needed.
+    expect(
+      tester.getSize(find.byType(LayersPanel)).height,
+      greaterThanOrEqualTo(LayersPanel.contentHeight(1)),
+    );
+
+    // Fitted, it follows the rows.
+    app.doc.addLayer();
+    app.doc.addLayer();
+    app.doc.addLayer();
+    app.doc.addLayer();
     await tester.pumpAndSettle();
-    expect(tester.getSize(layers).height, greaterThan(before + 40));
-    final prefs = tester.state<PompedinAppState>(find.byType(PompedinApp)).controller.prefs;
-    expect(prefs.layersHeight, greaterThan(360));
+    expect(height(), fit(5));
+
+    // A drag well away from the fit sets a height of your own...
+    await tester.drag(divider, const Offset(0, -150));
+    await tester.pumpAndSettle();
+    expect(split.fitted, isFalse);
+    expect(height(), closeTo(fit(5) + 150, 2));
+    expect(app.prefs.layersFit, isFalse);
+    expect(app.prefs.layersHeight, closeTo(fit(5) + 150, 2));
+    app.doc.addLayer();
+    await tester.pumpAndSettle();
+    expect(height(), closeTo(fit(5) + 150, 2), reason: 'manual height stays');
+
+    // ...and dragging back close to the fit snaps to it.
+    final target = fit(6);
+    await tester.drag(divider, Offset(0, height() - target - 15));
+    await tester.pumpAndSettle();
+    expect(split.fitted, isTrue);
+    expect(height(), target);
+    expect(app.prefs.layersFit, isTrue);
+
+    // Double-clicking the divider also fits.
+    await tester.drag(divider, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(split.fitted, isFalse);
+    await tester.tap(divider);
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(divider);
+    await tester.pumpAndSettle();
+    expect(split.fitted, isTrue);
+    expect(height(), target);
     await tester.pump(const Duration(seconds: 3));
   });
 

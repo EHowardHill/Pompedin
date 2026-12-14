@@ -130,8 +130,10 @@ class TimelineColors {
   final Color accent, success, orange, warning;
   final Color bg, bgDark, bgHover, bgActive, grid, text, textDim;
   static const camera = Color(0xFFFF3366);
-  static const onionPast = Color(0xFF4A6FFF);
-  static const onionFuture = Color(0xFF22C55E);
+
+  /// Match the canvas onion tints (Moho: past red, future green).
+  static const onionPast = Color(0xFFFF453A);
+  static const onionFuture = Color(0xFF30D158);
 }
 
 enum _Gesture { none, keyPending, keyDrag, marqueePending, marquee, scrub, onionPending, onionDrag }

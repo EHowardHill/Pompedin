@@ -117,7 +117,7 @@ class GuidesPage extends StatelessWidget {
           ),
         ),
         LabeledRow(
-          label: 'Centre & thirds',
+          label: 'Thirds',
           child: InspectorSwitch(
             value: b.showCenter,
             onChanged: (v) => doc.setBrush(b.copyWith(showCenter: v)),

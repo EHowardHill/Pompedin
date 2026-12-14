@@ -81,6 +81,9 @@ abstract class CanvasTool {
   void onUp(ToolPointer p) {}
   void onHover(ToolPointer p) {}
 
+  /// The pointer left the canvas (hide hover previews).
+  void onExit() {}
+
   /// Called when the tool is deactivated or the gesture is cancelled.
   void cancel() {}
 

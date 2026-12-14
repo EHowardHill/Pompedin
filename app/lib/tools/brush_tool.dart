@@ -10,16 +10,15 @@ import '../core/model/project.dart';
 import '../core/model/resolve.dart';
 import '../core/model/shape.dart';
 import '../core/ops/shape_ops.dart';
-import '../core/util/color.dart';
 import '../editor/tool.dart';
 import '../render/shape_painter.dart';
+import '../render/variable_stroke.dart';
 import 'tool_base.dart';
 
-/// Pressure strokes drawn with Stroke off use this colour (original).
-const pressureFallbackColor = Rgba(0x1e / 255, 0x1e / 255, 0x24 / 255);
-
-/// Freehand brush: plain vector strokes, pressure strokes and texture
-/// strokes, with optional H/V symmetry (spec B §2, §3, §8).
+/// Freehand brush (Moho's Freehand tool, F): fitted Bézier paths whose
+/// points carry a line width, so pen pressure and Taper Start / End give
+/// a smooth variable-width outline that stays editable. Texture strokes
+/// stamp a brush image along the fitted guide. Optional H/V symmetry.
 class BrushTool extends BaseTool {
   BrushTool(super.editor);
 
@@ -30,8 +29,9 @@ class BrushTool extends BaseTool {
   MouseCursor get cursor => SystemMouseCursors.precise;
 
   bool _drawing = false;
-  final _points = <Vec>[];
-  final _pressure = <PressurePoint>[];
+
+  /// Raw samples in layer space with pen pressure (1 for a mouse).
+  final _samples = <({Vec point, double pressure})>[];
   late BrushSettings _cfg;
   late bool _legacy;
   int _seed = 0;
@@ -59,43 +59,24 @@ class BrushTool extends BaseTool {
     _legacy = editor.prefs.legacyTablet;
     _layer = layerMatrix;
     _seed = DateTime.now().millisecondsSinceEpoch.toSigned(32);
-    _points.clear();
-    _pressure.clear();
+    _samples.clear();
     editor.vertexMode = false;
     editor.selectedVertices = {};
     doc.selection = {};
-    final local = _toLocal(p.stage);
     _drawing = true;
-    if (_cfg.pressure) {
-      _pressure.add(PressurePoint(local, math.max(0.5, _cfg.size * _pressureOf(p)), 0));
-    } else {
-      _points.add(local);
-    }
+    _samples.add((point: _toLocal(p.stage), pressure: _pressureOf(p)));
     editor.repaintOverlay();
   }
 
   Vec _toLocal(Vec stage) => (_layer.inverted() ?? Affine.identity).apply(stage);
 
-  Vec get _last => _cfg.pressure ? _pressure.last.point : _points.last;
-
   @override
   void onDrag(ToolPointer p) {
     if (!_drawing) return;
     final local = _toLocal(p.stage);
-    if (local.distanceSquaredTo(_last) < _minDist * _minDist) return;
-    _add(local, p);
+    if (local.distanceSquaredTo(_samples.last.point) < _minDist * _minDist) return;
+    _samples.add((point: local, pressure: _pressureOf(p)));
     editor.repaintOverlay();
-  }
-
-  void _add(Vec local, ToolPointer p) {
-    if (_cfg.pressure) {
-      final prev = _pressure.last;
-      final delta = local - prev.point;
-      final angle = delta.length > 0.5 ? delta.angle * 180 / math.pi : prev.angle;
-      _pressure.add(PressurePoint(local, math.max(0.5, _cfg.size * _pressureOf(p)), angle));
-    } else {
-      _points.add(local);
-    }
   }
 
   @override
@@ -103,10 +84,11 @@ class BrushTool extends BaseTool {
     if (!_drawing) return;
     _drawing = false;
     final local = _toLocal(p.stage);
-    if (local.distanceTo(_last) > 0.1) _add(local, p);
-    final shapes = _cfg.pressure ? _buildPressure() : _buildNormal();
-    _points.clear();
-    _pressure.clear();
+    if (local.distanceTo(_samples.last.point) > 0.1) {
+      _samples.add((point: local, pressure: _pressureOf(p)));
+    }
+    final shapes = _usingTex ? _buildTexture() : _buildPath();
+    _samples.clear();
     editor.repaintOverlay();
     if (shapes.isEmpty) return;
     _commit(shapes);
@@ -116,31 +98,57 @@ class BrushTool extends BaseTool {
   void cancel() {
     if (!_drawing) return;
     _drawing = false;
-    _points.clear();
-    _pressure.clear();
+    _samples.clear();
     editor.repaintOverlay();
   }
 
-  /// Plain/texture stroke from [_points].
-  List<Shape> _buildNormal() {
+  List<Vec> get _points => [for (final q in _samples) q.point];
+
+  /// Width factor (of the brush size) at each sample: pen pressure when
+  /// enabled, times the taper envelope. [live] tapers the start only,
+  /// since the end isn't known while drawing.
+  List<double> _widthFactors({bool live = false}) {
     final cfg = _cfg;
-    final tol = cfg.smoothTolerance;
-    final strokeColor = cfg.autoStroke ? cfg.strokeColor : null;
-    if (_usingTex) {
-      final guideSegs = _fit(_points, tol, closed: false);
-      if (guideSegs.length < 2) return const [];
-      final guide = BezierPath(guideSegs);
-      return [
-        if (cfg.autoFill) _fillShape(BezierPath(guideSegs, closed: true)),
-        _texture(guide, const []),
-      ];
+    final n = _samples.length;
+    final minF = math.min(1.0, 0.5 / math.max(cfg.size, 0.5));
+    final out = [for (final q in _samples) cfg.pressure ? math.max(minF, q.pressure) : 1.0];
+    final taperS = cfg.taperStart, taperE = cfg.taperEnd && !live;
+    if ((!taperS && !taperE) || n < 2) return out;
+    final cum = List<double>.filled(n, 0);
+    for (var i = 1; i < n; i++) {
+      cum[i] = cum[i - 1] + _samples[i].point.distanceTo(_samples[i - 1].point);
     }
+    final total = cum.last;
+    if (total <= 0) return out;
+    // Each taper spans up to 40% of the stroke (Moho-like long taper).
+    final span = total * (taperS && taperE ? 0.4 : 0.5);
+    double ease(double d) => math.sin((d / span).clamp(0.0, 1.0) * math.pi / 2);
+    for (var i = 0; i < n; i++) {
+      var k = 1.0;
+      if (taperS) k *= ease(cum[i]);
+      if (taperE) k *= ease(total - cum[i]);
+      out[i] *= k;
+    }
+    return out;
+  }
+
+  /// The plain stroke: a fitted path, widths sampled at its anchors.
+  List<Shape> _buildPath() {
+    final cfg = _cfg;
+    final strokeColor = cfg.autoStroke ? cfg.strokeColor : null;
     if (strokeColor == null && !cfg.autoFill) {
       doc.notice('Turn on Stroke or Fill to draw');
       return const [];
     }
     final closed = cfg.autoFill;
-    final segs = _fit(_points, tol, closed: closed);
+    final pts = _points;
+    var segs = _fit(pts, cfg.smoothTolerance, closed: closed);
+    if (strokeColor != null) {
+      final f = _widthFactors();
+      if (f.any((w) => w != 1)) {
+        segs = [for (final g in segs) g.copyWith(width: f[_nearestSample(pts, g.point)])];
+      }
+    }
     return [
       PathShape(
         subpaths: [BezierPath(segs, closed: closed && segs.length > 2)],
@@ -151,6 +159,21 @@ class BrushTool extends BaseTool {
         join: StrokeJoin.round,
       ),
     ];
+  }
+
+  /// Index of the raw sample nearest [p] (fitted anchors lie on samples).
+  static int _nearestSample(List<Vec> pts, Vec p) {
+    var best = 0;
+    var bestD = double.infinity;
+    for (var i = 0; i < pts.length; i++) {
+      final d = pts[i].distanceSquaredTo(p);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+        if (d == 0) break;
+      }
+    }
+    return best;
   }
 
   List<Segment> _fit(List<Vec> pts, double tol, {required bool closed}) {
@@ -173,35 +196,27 @@ class BrushTool extends BaseTool {
     join: StrokeJoin.round,
   );
 
-  TextureStroke _texture(BezierPath guide, List<double> pressures) => TextureStroke(
-    guide: guide,
-    texture: _cfg.texture!,
-    color: _cfg.strokeColor,
-    size: _cfg.size,
-    pressures: pressures,
-    spacing: _cfg.spacing,
-    rotation: _cfg.rotation,
-    angleJitter: _cfg.angleJitter,
-    posJitter: _cfg.posJitter,
-    seed: _seed,
-  );
-
-  List<Shape> _buildPressure() {
+  List<Shape> _buildTexture() {
     final cfg = _cfg;
-    if (_usingTex) {
-      if (_pressure.length < 2) return const [];
-      final pts = [for (final q in _pressure) q.point];
-      final tol = cfg.smoothTolerance;
-      final guide = BezierPath(_fit(pts, tol, closed: false));
-      return [
-        if (cfg.autoFill) _fillShape(BezierPath(_fit(pts, tol, closed: true), closed: true)),
-        _texture(guide, [for (final q in _pressure) q.width]),
-      ];
-    }
+    final pts = _points;
+    if (pts.length < 2) return const [];
+    final tol = cfg.smoothTolerance;
+    final guide = BezierPath(_fit(pts, tol, closed: false));
+    final varies = cfg.pressure || cfg.taperStart || cfg.taperEnd;
+    final f = _widthFactors();
     return [
-      PressureStroke(
-        points: List.of(_pressure),
-        color: cfg.autoStroke ? cfg.strokeColor : pressureFallbackColor,
+      if (cfg.autoFill) _fillShape(BezierPath(_fit(pts, tol, closed: true), closed: true)),
+      TextureStroke(
+        guide: guide,
+        texture: cfg.texture!,
+        color: cfg.strokeColor,
+        size: cfg.size,
+        pressures: varies ? [for (final k in f) math.max(0.5, cfg.size * k)] : const [],
+        spacing: cfg.spacing,
+        rotation: cfg.rotation,
+        angleJitter: cfg.angleJitter,
+        posJitter: cfg.posJitter,
+        seed: _seed,
       ),
     ];
   }
@@ -246,42 +261,27 @@ class BrushTool extends BaseTool {
     canvas.save();
     canvas.transform(affineStorage(editor.view.matrix * _layer));
     final cfg = _cfg;
-    if (cfg.pressure) {
-      final color = toColor(
-        cfg.autoStroke || _usingTex ? cfg.strokeColor : pressureFallbackColor,
-        _usingTex ? 0.35 : 1,
+    final pts = _points;
+    if (cfg.autoFill && pts.length > 2) {
+      canvas.drawPath(
+        polylinePath(pts)..close(),
+        fillPaint(toColor(cfg.fillColor, _usingTex ? 0.6 : 1)),
       );
-      if (_usingTex) {
-        canvas.drawPath(
-          polylinePath([for (final q in _pressure) q.point]),
-          strokePaint(color, 2)..strokeCap = ui.StrokeCap.round,
-        );
-      } else {
-        final first = _pressure.first;
-        canvas.drawCircle(Offset(first.point.x, first.point.y), first.width / 2, fillPaint(color));
-        final paint = strokePaint(color, 1)..strokeCap = ui.StrokeCap.round;
-        for (var i = 1; i < _pressure.length; i++) {
-          final a = _pressure[i - 1], b = _pressure[i];
-          paint.strokeWidth = b.width;
-          canvas.drawLine(Offset(a.point.x, a.point.y), Offset(b.point.x, b.point.y), paint);
-        }
-      }
-    } else if (_points.isNotEmpty) {
-      final path = polylinePath(_points);
-      if (cfg.autoFill) {
-        canvas.drawPath(
-          polylinePath(_points)..close(),
-          fillPaint(toColor(cfg.fillColor, _usingTex ? 0.6 : 1)),
-        );
-      }
-      if (cfg.autoStroke || _usingTex) {
-        canvas.drawPath(
-          path,
-          strokePaint(toColor(cfg.strokeColor, _usingTex ? 0.35 : 1), cfg.size)
-            ..strokeCap = ui.StrokeCap.round
-            ..strokeJoin = ui.StrokeJoin.round,
-        );
-      }
+    }
+    if (_usingTex) {
+      canvas.drawPath(
+        polylinePath(pts),
+        strokePaint(toColor(cfg.strokeColor, 0.35), 2)..strokeCap = ui.StrokeCap.round,
+      );
+    } else if (cfg.autoStroke) {
+      // The live stroke is the final outline (start taper included), so
+      // it doesn't jump on release apart from the smoothing fit.
+      final f = _widthFactors(live: true);
+      final path = ui.Path();
+      addSweptOutline(path, [
+        for (var i = 0; i < pts.length; i++) (p: pts[i], r: cfg.size * f[i] / 2),
+      ]);
+      canvas.drawPath(path, fillPaint(toColor(cfg.strokeColor)));
     }
     canvas.restore();
   }

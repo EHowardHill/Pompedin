@@ -87,7 +87,7 @@ ShapeHit? hitShape(Shape s, int index, Vec p, double tol, {bool fill = true, boo
       if (stroke) {
         final n = nearestOnPaths(s.subpaths, p);
         if (n != null) {
-          final reach = (s.hasStroke ? s.strokeWidth / 2 : 0) + tol;
+          final reach = (s.hasStroke ? s.maxStrokeWidth / 2 : 0) + tol;
           if ((s.hasStroke || !s.hasFill) && n.distance <= reach) {
             return ShapeHit(
               index,
@@ -122,7 +122,7 @@ ShapeHit? hitShape(Shape s, int index, Vec p, double tol, {bool fill = true, boo
 }
 
 double _maxHalfWidth(Shape s) => switch (s) {
-  PathShape() => s.hasStroke ? s.strokeWidth / 2 : 0,
+  PathShape() => s.hasStroke ? s.maxStrokeWidth / 2 : 0,
   PressureStroke() => s.maxWidth / 2,
   TextureStroke() => (s.pressures.isEmpty ? s.size : s.pressures.fold(s.size, math.max)) / 2,
   RasterShape() => 0,
@@ -150,7 +150,7 @@ List<ShapeHit> hitTestAll(Drawing d, Vec p, double tol, {bool fill = true, bool 
     if (s is! PathShape || s.subpaths.isEmpty) continue;
     final n = nearestOnPaths(s.subpaths, p);
     if (n == null) continue;
-    final reach = (s.hasStroke ? s.strokeWidth / 2 : 0) + tol;
+    final reach = (s.hasStroke ? s.maxStrokeWidth / 2 : 0) + tol;
     if (n.distance <= reach && s.subpaths[n.subpath].curveCount > 0) {
       return (shape: i, edge: EdgeRef(n.subpath, n.curve));
     }

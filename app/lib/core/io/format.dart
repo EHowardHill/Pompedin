@@ -161,6 +161,8 @@ class ProjectFormat {
     'fillColor': b.fillColor.toHex(withAlpha: b.fillColor.a != 1),
     'texture': b.texture,
     'pressure': b.pressure,
+    'taperStart': b.taperStart,
+    'taperEnd': b.taperEnd,
     'onion': b.onion,
     'onionIsolate': b.onionIsolate,
     'grain': b.grain,
@@ -180,8 +182,13 @@ class ProjectFormat {
 
   static List<double> _vec(Vec v) => [_r(v.x), _r(v.y)];
 
-  static Object _segment(Segment s) =>
-      s.hasHandles ? [_vec(s.point), _vec(s.handleIn), _vec(s.handleOut)] : _vec(s.point);
+  /// `[x, y]` for a plain point, `[[p], [in], [out]]` with handles, plus a
+  /// fourth element for a per-point width other than 1.
+  static Object _segment(Segment s) => s.width != 1
+      ? [_vec(s.point), _vec(s.handleIn), _vec(s.handleOut), _r(s.width)]
+      : s.hasHandles
+      ? [_vec(s.point), _vec(s.handleIn), _vec(s.handleOut)]
+      : _vec(s.point);
 
   static Map<String, dynamic> _path(BezierPath p) => {
     'segments': [for (final s in p.segments) _segment(s)],
@@ -348,6 +355,8 @@ class ProjectFormat {
       fillColor: Rgba.tryParse(b['fillColor'] as String?) ?? d.fillColor,
       texture: b['texture'] is String ? b['texture'] as String : null,
       pressure: _b(b['pressure'], d.pressure),
+      taperStart: _b(b['taperStart'], d.taperStart),
+      taperEnd: _b(b['taperEnd'], d.taperEnd),
       onion: _b(b['onion'], d.onion),
       onionIsolate: _b(b['onionIsolate'], d.onionIsolate),
       grain: _b(b['grain'], d.grain),
@@ -463,6 +472,7 @@ class ProjectFormat {
         _toVec(v[0]),
         v.length > 1 ? _toVec(v[1]) : Vec.zero,
         v.length > 2 ? _toVec(v[2]) : Vec.zero,
+        v.length > 3 ? _d(v[3], 1).clamp(0.0, 100.0) : 1,
       );
     }
     return Segment(_toVec(v));

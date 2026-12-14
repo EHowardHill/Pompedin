@@ -124,15 +124,15 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.keyB);
       await tester.pump();
       expect(keymap.comboFor('tool-brush'), 'b');
-      expect(toasts.last, 'Bound Brush → B');
+      expect(toasts.last, 'Bound Freehand → B');
 
-      // Conflict: G belongs to Lasso and is cleared.
+      // Conflict: G belongs to Select and is cleared.
       await tester.tap(find.byKey(const Key('shortcut.tool-brush')));
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.keyG);
       await tester.pump();
       expect(keymap.comboFor('tool-brush'), 'g');
-      expect(keymap.comboFor('tool-lasso'), isNull);
+      expect(keymap.comboFor('tool-select'), isNull);
 
       // Modifier combo.
       await tester.ensureVisible(find.byKey(const Key('shortcut.toggle-grid')));
@@ -171,7 +171,7 @@ void main() {
       await tester.tap(find.byKey(const Key('shortcuts.reset')));
       await tester.pump();
       expect(keymap.comboFor('tool-brush'), 'f');
-      expect(keymap.comboFor('tool-lasso'), 'g');
+      expect(keymap.comboFor('tool-select'), 'g');
       expect(toasts.last, 'Shortcuts reset to defaults');
 
       await tester.tap(find.byKey(const Key('shortcuts.done')));

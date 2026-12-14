@@ -4,28 +4,38 @@ import 'vec.dart';
 
 /// A path vertex with Paper.js-style handles: [handleIn] and [handleOut]
 /// are RELATIVE to [point]. Zero handles mean a sharp corner.
+///
+/// [width] scales the shape's stroke width at this point (Moho-style
+/// per-point line width); the stroke tapers linearly between points.
 class Segment {
-  const Segment(this.point, [this.handleIn = Vec.zero, this.handleOut = Vec.zero]);
+  const Segment(this.point, [this.handleIn = Vec.zero, this.handleOut = Vec.zero, this.width = 1]);
 
   final Vec point;
   final Vec handleIn;
   final Vec handleOut;
+  final double width;
 
   bool get hasHandles => !handleIn.isZero || !handleOut.isZero;
 
-  Segment copyWith({Vec? point, Vec? handleIn, Vec? handleOut}) =>
-      Segment(point ?? this.point, handleIn ?? this.handleIn, handleOut ?? this.handleOut);
+  Segment copyWith({Vec? point, Vec? handleIn, Vec? handleOut, double? width}) => Segment(
+    point ?? this.point,
+    handleIn ?? this.handleIn,
+    handleOut ?? this.handleOut,
+    width ?? this.width,
+  );
 
-  Segment translate(Vec d) => Segment(point + d, handleIn, handleOut);
+  Segment translate(Vec d) => Segment(point + d, handleIn, handleOut, width);
 
-  /// Applies an affine transform; handles transform as vectors.
+  /// Applies an affine transform; handles transform as vectors. [width] is
+  /// relative to the shape's stroke width, which carries the scale.
   Segment transform(Affine m) =>
-      Segment(m.apply(point), m.applyVector(handleIn), m.applyVector(handleOut));
+      Segment(m.apply(point), m.applyVector(handleIn), m.applyVector(handleOut), width);
 
   static Segment lerp(Segment a, Segment b, double t) => Segment(
     Vec.lerp(a.point, b.point, t),
     Vec.lerp(a.handleIn, b.handleIn, t),
     Vec.lerp(a.handleOut, b.handleOut, t),
+    a.width + (b.width - a.width) * t,
   );
 
   @override
@@ -33,13 +43,14 @@ class Segment {
       other is Segment &&
       other.point == point &&
       other.handleIn == handleIn &&
-      other.handleOut == handleOut;
+      other.handleOut == handleOut &&
+      other.width == width;
 
   @override
-  int get hashCode => Object.hash(point, handleIn, handleOut);
+  int get hashCode => Object.hash(point, handleIn, handleOut, width);
 
   @override
-  String toString() => 'Segment($point, in: $handleIn, out: $handleOut)';
+  String toString() => 'Segment($point, in: $handleIn, out: $handleOut, w: $width)';
 }
 
 /// One cubic curve: p0 → p3 with absolute control points p1, p2.

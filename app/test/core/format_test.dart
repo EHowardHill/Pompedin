@@ -17,8 +17,8 @@ Project sample() {
       subpaths: [
         const BezierPath([
           Segment(Vec(0, 0), Vec.zero, Vec(3, 1)),
-          Segment(Vec(10, 5), Vec(-2, -1)),
-          Segment(Vec(4, 9)),
+          Segment(Vec(10, 5), Vec(-2, -1), Vec.zero, 2.5),
+          Segment(Vec(4, 9), Vec.zero, Vec.zero, 0),
         ], closed: true),
       ],
       strokeColor: const Rgba(1, 0, 0, 0.5),
@@ -82,7 +82,13 @@ Project sample() {
     ],
     camera: SplayTreeMap.of({0: const CameraKey(x: 400, y: 300, zoom: 2, rotation: 10)}),
     onions: const [OnionRule(relative: false, value: 3, opacity: 40, above: true)],
-    brush: const BrushSettings(size: 12, texture: 'Cinemint Brush.png', smooth: 4, showGrid: true),
+    brush: const BrushSettings(
+      size: 12,
+      texture: 'Cinemint Brush.png',
+      smooth: 4,
+      showGrid: true,
+      taperEnd: true,
+    ),
     audio: Asset(
       id: 'audio',
       name: 'a.mp3',
@@ -115,6 +121,7 @@ void main() {
     expect(path.subpaths.first.closed, isTrue);
     expect(path.subpaths.first.segments.first.handleOut, const Vec(3, 1));
     expect(path.hiddenEdges, {const EdgeRef(0, 1)});
+    expect([for (final g in path.subpaths.first.segments) g.width], [1, 2.5, 0]);
     expect(path.strokeColor!.a, 0.5);
     expect(path.cap, StrokeCap.butt);
     expect((a.frames[0]!.shapes[2] as TextureStroke).seed, -12345);
@@ -123,6 +130,8 @@ void main() {
     expect(q.assets['img1']!.bytes, [9]);
     expect(q.drawLayer(5)!.frames[0]!.imageMatrix!.tx, 9);
     expect(q.brush.texture, 'Cinemint Brush.png');
+    expect(q.brush.taperEnd, isTrue);
+    expect(q.brush.taperStart, isFalse);
     expect(q.onions.single.above, isTrue);
   });
 

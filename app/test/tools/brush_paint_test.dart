@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pompedin/core/geometry/bezier.dart';
 import 'package:pompedin/core/geometry/vec.dart';
@@ -83,24 +85,46 @@ void main() {
       expect(s.subpaths.single.closed, isTrue);
     });
 
-    test('pressure mode creates a PressureStroke with pressure widths', () {
+    test('pressure gives an editable path with per-point widths', () {
       brush((b) => b.copyWith(pressure: true, size: 10));
       h.use(ToolId.brush);
       h.drag(
         [const Vec(0, 0), const Vec(10, 0), const Vec(20, 0), const Vec(30, 0)],
         pressures: [0.5, 1.0, 0.25, 0.01],
       );
-      final s = h.doc.activeDrawing.shapes.single as PressureStroke;
-      expect(s.points.map((p) => p.width), [5, 10, 2.5, 0.5]);
-      expect(s.color, Rgba.black);
-      expect(s.points[1].angle, 0);
+      final s = h.doc.activeDrawing.shapes.single as PathShape;
+      expect(s.strokeWidth, 10);
+      expect(s.strokeColor, Rgba.black);
+      final segs = s.subpaths.single.segments;
+      expect(segs.first.width, 0.5);
+      // The lightest touch keeps a hairline (0.5 px of a 10 px brush).
+      expect(segs.last.width, closeTo(0.05, 1e-9));
     });
 
-    test('pressure with stroke off uses the fallback colour', () {
+    test('pressure with stroke off draws nothing without fill', () {
       brush((b) => b.copyWith(pressure: true, autoStroke: false));
       h.use(ToolId.brush);
       h.drag(Harness.line(const Vec(0, 0), const Vec(40, 0)));
-      expect((h.doc.activeDrawing.shapes.single as PressureStroke).color, pressureFallbackColor);
+      expect(h.doc.activeDrawing.shapes, isEmpty);
+    });
+
+    test('taper start and end narrow the stroke to points', () {
+      brush((b) => b.copyWith(taperStart: true, taperEnd: true, size: 8));
+      h.use(ToolId.brush);
+      h.drag(Harness.wave(const Vec(100, 100)));
+      final s = h.doc.activeDrawing.shapes.single as PathShape;
+      final w = [for (final g in s.subpaths.single.segments) g.width];
+      expect(w.first, 0);
+      expect(w.last, 0);
+      expect(w.reduce(math.max), greaterThan(0.8));
+      expect(s.maxStrokeWidth, lessThanOrEqualTo(8));
+    });
+
+    test('plain strokes keep uniform width', () {
+      h.use(ToolId.brush);
+      h.drag(Harness.wave(const Vec(100, 100)));
+      final s = h.doc.activeDrawing.shapes.single as PathShape;
+      expect(s.subpaths.single.segments.every((g) => g.width == 1), isTrue);
     });
 
     test('texture strokes store the brush parameters; fill goes below', () {

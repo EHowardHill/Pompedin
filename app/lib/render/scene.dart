@@ -209,8 +209,9 @@ class SceneRenderer {
     ];
   }
 
-  static const pastTint = Rgba(0.2, 0.4, 1.0);
-  static const futureTint = Rgba(0.2, 0.8, 0.2);
+  /// Moho's onion-skin colours: past frames red, future frames green.
+  static const pastTint = Rgba(0.9, 0.15, 0.1);
+  static const futureTint = Rgba(0.1, 0.7, 0.15);
 
   void _paintOnions(
     ui.Canvas canvas,

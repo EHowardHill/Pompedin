@@ -55,7 +55,7 @@ class AppController extends ChangeNotifier {
     editor.prefs = prefs.workspace;
     doc.onNotice = toasts.show;
     doc.addListener(_onDoc);
-    keymap.addListener(() => prefs.setKeymap(keymap.bindings));
+    keymap.addListener(() => prefs.setKeymap(keymap.overrides));
     this.brushes.addListener(renderer.brushesChanged);
   }
 

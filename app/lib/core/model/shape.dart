@@ -65,6 +65,17 @@ class PathShape extends Shape {
   bool get isClosed => subpaths.isNotEmpty && subpaths.every((p) => p.closed);
   int get segmentCount => subpaths.fold(0, (n, p) => n + p.segments.length);
 
+  /// The stroke width at its widest point (per-point widths included).
+  double get maxStrokeWidth {
+    var k = 1.0;
+    for (final p in subpaths) {
+      for (final g in p.segments) {
+        if (g.width > k) k = g.width;
+      }
+    }
+    return strokeWidth * k;
+  }
+
   @override
   Rect2 get bounds {
     if (subpaths.isEmpty) return const Rect2(0, 0, 0, 0);
@@ -72,7 +83,7 @@ class PathShape extends Shape {
     for (final p in subpaths.skip(1)) {
       r = r.union(p.bounds);
     }
-    return hasStroke ? r.inflate(strokeWidth / 2) : r;
+    return hasStroke ? r.inflate(maxStrokeWidth / 2) : r;
   }
 
   @override

@@ -10,7 +10,7 @@ import '../../render/assets.dart';
 import 'inspector.dart';
 import 'widgets.dart';
 
-/// Stroke/fill, brush size, smoothing, pressure and texture brush settings.
+/// Stroke/fill, brush size, smoothing, pressure, taper and texture brush settings.
 /// Selection-aware: with a canvas selection, colours, toggles, width and
 /// texture edit the selected items instead of the brush defaults.
 class BrushPage extends StatelessWidget {
@@ -183,6 +183,22 @@ class BrushPage extends StatelessWidget {
             key: const Key('brush.pressure'),
             value: b.pressure,
             onChanged: (v) => _set(b.copyWith(pressure: v)),
+          ),
+        ),
+        LabeledRow(
+          label: 'Taper Start',
+          child: InspectorSwitch(
+            key: const Key('brush.taperStart'),
+            value: b.taperStart,
+            onChanged: (v) => _set(b.copyWith(taperStart: v)),
+          ),
+        ),
+        LabeledRow(
+          label: 'Taper End',
+          child: InspectorSwitch(
+            key: const Key('brush.taperEnd'),
+            value: b.taperEnd,
+            onChanged: (v) => _set(b.copyWith(taperEnd: v)),
           ),
         ),
         const SectionHeader('Texture'),

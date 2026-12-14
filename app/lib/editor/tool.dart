@@ -6,17 +6,17 @@ import 'editor.dart';
 
 /// Tool identifiers (stable strings used by the keymap and preferences).
 enum ToolId {
-  select('select', 'Select / Edit', 't'),
+  select('select', 'Select / Edit', 'g'),
   brush('brush', 'Brush', 'f'),
-  lasso('lasso', 'Lasso', 'g'),
+  lasso('lasso', 'Lasso', ''),
   eraser('eraser', 'Eraser', 'e'),
   fill('fill', 'Fill', 'p'),
   hideEdge('hide-edge', 'Hide Edge', 'h'),
   translate('translate', 'Translate Layer', 'm'),
-  rotate('rotate', 'Rotate Layer', 'r'),
-  scale('scale', 'Scale Layer', 's'),
+  rotate('rotate', 'Rotate Layer', ''),
+  scale('scale', 'Scale Layer', ''),
   camera('camera', 'Camera', '4'),
-  zoom('zoom', 'Zoom', 'z'),
+  zoom('zoom', 'Zoom', ''),
   rotateView('rotate-view', 'Rotate View', '8'),
   pan('pan', 'Pan', '');
 

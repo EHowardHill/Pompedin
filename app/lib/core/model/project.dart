@@ -88,6 +88,8 @@ class BrushSettings {
     this.fillColor = const Rgba(0x4a / 255, 0x6f / 255, 1),
     this.texture,
     this.pressure = false,
+    this.taperStart = false,
+    this.taperEnd = false,
     this.onion = false,
     this.onionIsolate = false,
     this.grain = false,
@@ -120,6 +122,11 @@ class BrushSettings {
   /// Texture file name, or null for a plain vector brush.
   final String? texture;
   final bool pressure;
+
+  /// Moho's Freehand Taper Start / Taper End: the stroke narrows to a
+  /// point over its first / last stretch.
+  final bool taperStart;
+  final bool taperEnd;
   final bool onion;
   final bool onionIsolate;
   final bool grain;
@@ -154,6 +161,8 @@ class BrushSettings {
     Rgba? fillColor,
     String? Function()? texture,
     bool? pressure,
+    bool? taperStart,
+    bool? taperEnd,
     bool? onion,
     bool? onionIsolate,
     bool? grain,
@@ -181,6 +190,8 @@ class BrushSettings {
     fillColor: fillColor ?? this.fillColor,
     texture: texture != null ? texture() : this.texture,
     pressure: pressure ?? this.pressure,
+    taperStart: taperStart ?? this.taperStart,
+    taperEnd: taperEnd ?? this.taperEnd,
     onion: onion ?? this.onion,
     onionIsolate: onionIsolate ?? this.onionIsolate,
     grain: grain ?? this.grain,

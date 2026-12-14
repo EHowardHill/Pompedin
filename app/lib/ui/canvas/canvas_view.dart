@@ -185,6 +185,7 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
   }
 
   void _onDown(PointerDownEvent e) {
+    editor.canvasPresses++;
     if (e.kind == PointerDeviceKind.stylus || e.kind == PointerDeviceKind.invertedStylus) {
       _pencilSeen = true;
     }

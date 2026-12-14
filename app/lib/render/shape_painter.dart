@@ -8,6 +8,7 @@ import '../core/model/shape.dart';
 import '../core/util/color.dart';
 import '../core/util/random.dart';
 import 'assets.dart';
+import 'variable_stroke.dart';
 
 ui.Color toColor(Rgba c, [double opacity = 1]) =>
     ui.Color.from(alpha: (c.a * opacity).clamp(0, 1), red: c.r, green: c.g, blue: c.b);
@@ -226,6 +227,17 @@ class ShapePainter {
       );
     }
     if (!s.hasStroke) return;
+    if (hasVariableWidth(s)) {
+      // Per-point widths: fill the swept outline (one path, so a
+      // translucent stroke doesn't darken where pieces overlap).
+      canvas.drawPath(
+        variableStrokePath(s),
+        ui.Paint()
+          ..isAntiAlias = true
+          ..color = tint != null ? toColor(tint.stroke) : toColor(s.strokeColor!, op),
+      );
+      return;
+    }
     final paint = ui.Paint()
       ..isAntiAlias = true
       ..style = ui.PaintingStyle.stroke
@@ -255,36 +267,19 @@ class ShapePainter {
     }
   }
 
+  /// Pressure strokes from older files: the same swept round-brush
+  /// outline as variable-width paths, linearly tapering between samples.
   void _paintPressure(ui.Canvas canvas, PressureStroke s, TintStyle? tint, double op) {
     if (s.points.isEmpty) return;
     final color = tint != null ? toColor(tint.stroke) : toColor(s.color, op);
-    // Composite as one layer so overlapping round caps don't darken
-    // semi-transparent strokes.
-    final needsLayer = color.a < 1;
-    if (needsLayer) {
-      final b = s.bounds;
-      canvas.saveLayer(
-        ui.Rect.fromLTRB(b.left, b.top, b.right, b.bottom),
-        ui.Paint()..color = ui.Color.fromRGBO(0, 0, 0, color.a),
-      );
-    }
-    final solid = color.withValues(alpha: 1);
-    final first = s.points.first;
-    canvas.drawCircle(
-      ui.Offset(first.point.x, first.point.y),
-      first.width / 2,
-      ui.Paint()..color = solid,
+    final path = ui.Path()..fillType = ui.PathFillType.nonZero;
+    addSweptOutline(path, [for (final q in s.points) (p: q.point, r: q.width / 2)]);
+    canvas.drawPath(
+      path,
+      ui.Paint()
+        ..isAntiAlias = true
+        ..color = color,
     );
-    final paint = ui.Paint()
-      ..style = ui.PaintingStyle.stroke
-      ..strokeCap = ui.StrokeCap.round
-      ..color = solid;
-    for (var i = 1; i < s.points.length; i++) {
-      final a = s.points[i - 1], b = s.points[i];
-      paint.strokeWidth = b.width;
-      canvas.drawLine(ui.Offset(a.point.x, a.point.y), ui.Offset(b.point.x, b.point.y), paint);
-    }
-    if (needsLayer) canvas.restore();
   }
 
   void _paintTexture(ui.Canvas canvas, TextureStroke s, TintStyle? tint, double op) {

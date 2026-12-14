@@ -4,6 +4,28 @@ Frame-by-frame vector animation, rewritten in Flutter with a native look
 on each platform (macOS uses [macos_ui](https://pub.dev/packages/macos_ui)).
 It replaces the Tauri/Paper.js 1.x app.
 
+## For Moho users
+
+Pompedin's default shortcuts follow Moho Pro 14 wherever the two apps share
+a command, and strokes draw the way Moho's Freehand tool does:
+
+- **Tools:** G Select, F Freehand, E Eraser, P Paint Bucket, H Hide Edge,
+  M Transform Layer, L Eyedropper, 4 Track Camera, 8 Rotate Workspace.
+  Shift+Z returns to the previous tool. Hold a tool key while you use the
+  canvas, or for 2 s, and the previous tool comes back when you release it.
+- **Timeline:** Space plays, ←/→ step frames, ⌥←/⌥→ jump between keyframes,
+  ⇧←/⇧→ go to the first/last frame, F5/F6/⇧F5 add/duplicate/delete frames.
+- **View:** Home resets the view, ⇧Home fits it, ⌘G grid, ⌘L onion skins
+  (past red, future green), ⇧⌘V safe zones. Esc deselects.
+- **Strokes:** every point carries its own line width. Pen pressure and
+  Taper Start/End (Inspector › Brush) produce smooth variable-width
+  outlines that stay editable vector paths; ⌘⌥L resets the line width.
+  Strokes render on the GPU with round caps and joins, and the brush
+  preview while you draw is the final outline.
+
+Keys that Moho uses for tools Pompedin lacks (T, R, S, Z…) are left free.
+Everything can be rebound in Help › Keyboard Shortcuts….
+
 ## Requirements
 
 - Flutter **3.50.1** (stable) — `brew install --cask flutter`
@@ -79,7 +101,9 @@ simulator.
 
 ## Files
 
-Projects save as `.pompedin` (JSON, format v2). Pompedin 1.x `.json`
+Projects save as `.pompedin` (JSON, format v2). A path point is `[x, y]`,
+`[[x, y], [in], [out]]` with handles, plus a fourth number when its line
+width differs from the shape's (a multiplier; older readers ignore it). Pompedin 1.x `.json`
 projects open directly and are converted on load; saving them asks for a
 new `.pompedin` file so the original is never overwritten.
 

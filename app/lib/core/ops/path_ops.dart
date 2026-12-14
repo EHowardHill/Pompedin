@@ -92,7 +92,7 @@ BezierPath simplifyPath(BezierPath path, double tolerance) {
 
 /// Reverses segment order (handles swap in/out).
 BezierPath reversePath(BezierPath path) => BezierPath([
-  for (final s in path.segments.reversed) Segment(s.point, s.handleOut, s.handleIn),
+  for (final s in path.segments.reversed) Segment(s.point, s.handleOut, s.handleIn, s.width),
 ], closed: path.closed);
 
 /// Remaps a curve index of [path] after [reversePath].

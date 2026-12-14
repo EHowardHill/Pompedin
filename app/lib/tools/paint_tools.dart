@@ -234,7 +234,7 @@ class HideEdgeTool extends BaseTool {
       if (h.edge.subpath < s.subpaths.length &&
           h.edge.curve < s.subpaths[h.edge.subpath].curveCount) {
         final hidden = s.hiddenEdges.contains(h.edge);
-        final w = (s.hasStroke ? s.strokeWidth : 0) + 4 / k;
+        final w = (s.hasStroke ? s.maxStrokeWidth : 0) + 4 / k;
         _drawCubic(
           canvas,
           s.subpaths[h.edge.subpath].curveAt(h.edge.curve),

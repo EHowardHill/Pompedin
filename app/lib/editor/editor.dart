@@ -130,9 +130,24 @@ class Editor extends ChangeNotifier {
   /// the timeline picks up its waveform and duration.
   void audioLoaded() => notifyListeners();
 
+  ToolId? _previousTool;
+
+  /// The tool before the current one (Moho's Shift+Z).
+  ToolId? get previousTool => _previousTool;
+
+  /// Counts canvas presses, so a held tool key can tell whether it was
+  /// used (spring-loaded tools).
+  int canvasPresses = 0;
+
+  void swapToPreviousTool() {
+    final p = _previousTool;
+    if (p != null) setTool(p);
+  }
+
   void setTool(ToolId t) {
     if (t == _tool) return;
     activeTool?.cancel();
+    _previousTool = _tool;
     _tool = t;
     if (!t.isSelectFamily) {
       doc.selection = {};

@@ -13,14 +13,28 @@ class ShortcutAction {
   final String? defaultCombo;
 }
 
-/// Remappable keyboard shortcuts (same action ids as Pompedin 1.x).
+/// Remappable keyboard shortcuts. The defaults follow Moho Pro 14's
+/// keyboard layout (its "new" bindings) wherever Pompedin has the same
+/// command, so Moho users can work from muscle memory.
 class Keymap extends ChangeNotifier {
   Keymap([Map<String, String?>? overrides]) {
     reset(notify: false);
     if (overrides != null) {
+      final applied = <String, String?>{};
       for (final e in overrides.entries) {
-        if (_bindings.containsKey(e.key)) _bindings[e.key] = e.value;
+        if (!_bindings.containsKey(e.key)) continue;
+        // Saved maps from before the Moho layout held every binding,
+        // defaults included: a stale old default isn't a user choice.
+        if (legacyDefaults.containsKey(e.key) && legacyDefaults[e.key] == e.value) continue;
+        applied[e.key] = e.value;
       }
+      // A user's binding wins over a new default that uses the same keys.
+      final taken = {for (final v in applied.values) ?v};
+      _bindings.updateAll(
+        (id, combo) => applied.containsKey(id)
+            ? applied[id]
+            : (combo != null && taken.contains(combo) ? null : combo),
+      );
       _rebuild();
     }
   }
@@ -28,22 +42,27 @@ class Keymap extends ChangeNotifier {
   static const groups = ['Tools', 'Playback', 'Layers', 'View', 'Canvas'];
 
   static const actions = <ShortcutAction>[
-    ShortcutAction('tool-select', 'Select / Edit', 'Tools', 't'),
-    ShortcutAction('tool-brush', 'Brush', 'Tools', 'f'),
-    ShortcutAction('tool-lasso', 'Lasso', 'Tools', 'g'),
+    ShortcutAction('tool-select', 'Select / Edit', 'Tools', 'g'),
+    ShortcutAction('tool-brush', 'Freehand', 'Tools', 'f'),
+    ShortcutAction('tool-lasso', 'Lasso', 'Tools', null),
     ShortcutAction('tool-eraser', 'Eraser', 'Tools', 'e'),
-    ShortcutAction('tool-fill', 'Fill', 'Tools', 'p'),
+    ShortcutAction('tool-fill', 'Paint Bucket', 'Tools', 'p'),
     ShortcutAction('tool-hide-edge', 'Hide Edge', 'Tools', 'h'),
-    ShortcutAction('tool-translate', 'Translate Layer', 'Tools', 'm'),
-    ShortcutAction('tool-rotate', 'Rotate Layer', 'Tools', 'r'),
-    ShortcutAction('tool-scale', 'Scale Layer', 'Tools', 's'),
-    ShortcutAction('tool-camera', 'Camera', 'Tools', '4'),
-    ShortcutAction('tool-zoom', 'Zoom Workspace', 'Tools', 'z'),
+    ShortcutAction('tool-translate', 'Transform Layer', 'Tools', 'm'),
+    ShortcutAction('tool-rotate', 'Rotate Layer', 'Tools', null),
+    ShortcutAction('tool-scale', 'Scale Layer', 'Tools', null),
+    ShortcutAction('tool-camera', 'Track Camera', 'Tools', '4'),
+    ShortcutAction('tool-zoom', 'Zoom Workspace', 'Tools', null),
     ShortcutAction('tool-rotate-view', 'Rotate Workspace', 'Tools', '8'),
+    ShortcutAction('tool-previous', 'Previous Tool', 'Tools', 'shift+z'),
     ShortcutAction('eyedropper', 'Eyedropper (Stroke)', 'Tools', 'l'),
     ShortcutAction('play', 'Play / Stop', 'Playback', 'space'),
     ShortcutAction('next-frame', 'Next Frame', 'Playback', 'arrowright'),
     ShortcutAction('prev-frame', 'Previous Frame', 'Playback', 'arrowleft'),
+    ShortcutAction('first-frame', 'Rewind', 'Playback', 'shift+arrowleft'),
+    ShortcutAction('last-frame', 'Go to End', 'Playback', 'shift+arrowright'),
+    ShortcutAction('next-keyframe', 'Next Keyframe', 'Playback', 'alt+arrowright'),
+    ShortcutAction('prev-keyframe', 'Previous Keyframe', 'Playback', 'alt+arrowleft'),
     ShortcutAction('blank-key', 'New Frame', 'Playback', 'f5'),
     ShortcutAction('dup-key', 'Duplicate Frame', 'Playback', 'f6'),
     ShortcutAction('del-key', 'Delete Frame', 'Playback', 'shift+f5'),
@@ -53,9 +72,26 @@ class Keymap extends ChangeNotifier {
     ShortcutAction('fit-screen', 'Fit to Screen', 'View', 'shift+home'),
     ShortcutAction('toggle-grid', 'Grid', 'Canvas', 'cmd+g'),
     ShortcutAction('toggle-onion', 'Onion Skins', 'Canvas', 'cmd+l'),
+    ShortcutAction('toggle-safe-zone', 'Safe Zones', 'Canvas', 'cmd+shift+v'),
+    ShortcutAction('reset-line-width', 'Reset Line Width', 'Canvas', 'cmd+alt+l'),
     ShortcutAction('sym-h', 'Horizontal Symmetry', 'Canvas', 'shift+h'),
     ShortcutAction('sym-v', 'Vertical Symmetry', 'Canvas', 'shift+v'),
   ];
+
+  /// Pompedin 1.x defaults that changed for the Moho layout.
+  static const legacyDefaults = <String, String?>{
+    'tool-select': 't',
+    'tool-lasso': 'g',
+    'tool-rotate': 'r',
+    'tool-scale': 's',
+    'tool-zoom': 'z',
+  };
+
+  /// Bindings that differ from the defaults (what gets saved).
+  Map<String, String?> get overrides => {
+    for (final a in actions)
+      if (_bindings[a.id] != a.defaultCombo) a.id: _bindings[a.id],
+  };
 
   /// Combos owned by fixed commands (menus) that can't be reassigned.
   static const reserved = {

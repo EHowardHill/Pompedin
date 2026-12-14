@@ -185,6 +185,23 @@ class Document extends ChangeNotifier {
 
   void nextFrame() => goFrame(_frame + 1);
   void prevFrame() => goFrame(_frame - 1);
+  void firstFrame() => goFrame(0);
+  void lastFrame() => goFrame(_project.length - 1);
+
+  /// Moves to the active layer's next keyframe after the current frame
+  /// (Moho's Alt+→); stays put when there is none.
+  void nextKeyframe() {
+    final keys = activeLayer?.frames.keys.where((f) => f < _project.length);
+    final next = keys?.where((f) => f > _frame).firstOrNull;
+    if (next != null) goFrame(next);
+  }
+
+  /// Moves to the active layer's keyframe before the current frame.
+  void prevKeyframe() {
+    final keys = activeLayer?.frames.keys.where((f) => f < _project.length);
+    final prev = keys?.where((f) => f < _frame).lastOrNull;
+    if (prev != null) goFrame(prev);
+  }
 
   /// Playback advances without clearing state that matters for editing.
   void setPlaybackFrame(int f) {

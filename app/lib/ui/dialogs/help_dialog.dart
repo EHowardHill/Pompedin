@@ -33,8 +33,12 @@ const helpSections = <HelpSection>[
   ]),
   HelpSection('Drawing Tools', [
     [
-      'Brush (F) — draws filled vector strokes. Size, smoothing, pressure and texture brushes '
-          'live in Inspector › Brush. [ and ] change the size (hold ⇧ for steps of 5).',
+      'Freehand (F) — draws smooth vector strokes. With Pressure on, pen pressure sets the line '
+          'width at each point, like Moho; Taper Start / Taper End draw strokes that come to a '
+          'point. Size, smoothing and texture brushes live in Inspector › Brush. [ and ] change '
+          'the size (hold ⇧ for steps of 5).',
+      'Every point of a stroke keeps its own width, so pressure strokes stay editable paths. '
+          'Object › Path › Reset Line Width (⌘⌥L) evens them out.',
       'Eraser (E) — cuts strokes away from the active drawing.',
       'Fill (P) — paint bucket for closed regions.',
       'Hide Edge (H) — hides or shows individual stroke edges.',
@@ -45,13 +49,16 @@ const helpSections = <HelpSection>[
   ]),
   HelpSection('Selection & Editing', [
     [
-      'Select (T) — click or drag to select shapes. Double-click a shape to edit its points; '
+      'Select (G) — click or drag to select shapes. Double-click a shape to edit its points; '
           'Esc leaves point mode. While shapes are selected, Inspector › Brush edits their '
           'colours, width and texture.',
-      'Lasso (G) — free-form selection.',
+      'Lasso — free-form selection.',
       'Path tools (simplify, smooth, close, reverse), boolean operations on two closed paths, '
           'align / distribute, flip and Select All (⌘A) are in the menu bar.',
-      'Translate (M), Rotate (R) and Scale (S) animate whole layers on the transform track.',
+      'Transform Layer (M), Rotate Layer and Scale Layer animate whole layers on the transform '
+          'track.',
+      'Shift+Z switches back to the previous tool. Hold a tool key while you work on the canvas '
+          '(or for 2 seconds) and Pompedin returns to the previous tool when you let go.',
       'Inspector › Guides: horizontal / vertical symmetry, grid, safe zones and centre & '
           'thirds guides.',
     ],
@@ -59,11 +66,13 @@ const helpSections = <HelpSection>[
   HelpSection('Layers & Timeline', [
     [
       'F5 adds a new frame, F6 duplicates the current frame, ⇧F5 deletes it.',
+      '← / → step one frame, ⌥← / ⌥→ jump between keyframes, ⇧← / ⇧→ go to the first / last '
+          'frame.',
       'Right-click a timeline cell for Toggle Tween, Loop Settings (relative or absolute), '
           'copy / paste and insert / remove frames.',
       'Click, ⇧-click or drag a marquee to select keys; drag them to move. ⌘C, ⌘X and ⌘V '
           'copy, cut and paste keys.',
-      'Onion skins: Inspector › Onion, or the bar under the ruler — drag markers to change the '
+      'Onion skins (⌘L) show past frames in red and future frames in green: Inspector › Onion, or the bar under the ruler — drag markers to change the '
           'offset and scroll over them to fade.',
       'Layer Settings (double-click a layer or click its gear): name, blend mode, lock, '
           'reference (excluded from export), colour tag and sketch wobble.',
@@ -95,7 +104,8 @@ const helpSections = <HelpSection>[
     ],
   ]),
   HelpSection('Customizing Shortcuts', [
-    'Open Help › Keyboard Shortcuts…, click a shortcut and press the key or combination you '
+    'The default shortcuts follow Moho Pro, so Moho users can work from muscle memory. '
+        'Open Help › Keyboard Shortcuts…, click a shortcut and press the key or combination you '
         'want. Esc cancels. A combination already used by another command is moved to the new '
         'one. Changes are saved automatically; Reset to Defaults restores the original layout.',
     'Fixed shortcuts that cannot be reassigned: ⌘Z / ⇧⌘Z undo and redo, ⌘C / ⌘X / ⌘V, ⌘S / '

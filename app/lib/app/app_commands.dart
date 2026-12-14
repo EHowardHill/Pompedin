@@ -79,7 +79,22 @@ class AppCommands {
     return nav != null && nav.canPop();
   }
 
+  /// Spring-loaded tool key: holding a tool's key for 2 s, or using the
+  /// canvas while it's held, returns to the previous tool on release.
+  ({LogicalKeyboardKey key, ToolId back, int presses})? _held;
+
+  static const springDelay = Duration(seconds: 2);
+
   bool handleKeyUp(KeyEvent e) {
+    final held = _held;
+    if (held != null && e.logicalKey == held.key) {
+      _held = null;
+      final used = editor.canvasPresses != held.presses;
+      if (used || e.timeStamp - _heldStamp >= springDelay) {
+        editor.setTool(held.back);
+        return true;
+      }
+    }
     final tap = _altTap;
     _altTap = null;
     if (tap != null && e.logicalKey == tap && !_modalOpen && !textEditingFocused()) {
@@ -124,9 +139,16 @@ class AppCommands {
 
     final action = app.keymap.actionFor(combo);
     if (action == null) return false;
+    final before = editor.tool;
     runAction(action);
+    if (e is KeyDownEvent && editor.tool != before) {
+      _held = (key: k, back: before, presses: editor.canvasPresses);
+      _heldStamp = e.timeStamp;
+    }
     return true;
   }
+
+  Duration _heldStamp = Duration.zero;
 
   static const _repeatable = {'arrowleft', 'arrowright', 'arrowup', 'arrowdown'};
 
@@ -138,8 +160,26 @@ class AppCommands {
       }
     }
     switch (id) {
+      case 'tool-previous':
+        editor.swapToPreviousTool();
       case 'eyedropper':
         pickColor(false);
+      case 'first-frame':
+        editor.stop();
+        doc.firstFrame();
+      case 'last-frame':
+        editor.stop();
+        doc.lastFrame();
+      case 'next-keyframe':
+        editor.stop();
+        doc.nextKeyframe();
+      case 'prev-keyframe':
+        editor.stop();
+        doc.prevKeyframe();
+      case 'reset-line-width':
+        resetLineWidth();
+      case 'toggle-safe-zone':
+        _brush((b) => b.copyWith(showSafeZone: !b.showSafeZone), 'Safe zones');
       case 'play':
         editor.togglePlay();
       case 'next-frame':
@@ -169,6 +209,15 @@ class AppCommands {
       case 'sym-v':
         _brush((b) => b.copyWith(symmetryV: !b.symmetryV), 'Vertical symmetry');
     }
+  }
+
+  /// Moho's Reset Line Width (⌘⌥L) on the selected shapes.
+  void resetLineWidth() {
+    if (!sel.hasSelection) {
+      app.toasts.show('Select shapes to reset their line width');
+      return;
+    }
+    sel.applyStyle(const ops.ResetWidths());
   }
 
   void _stopThen(VoidCallback f) {
@@ -440,7 +489,13 @@ class AppCommands {
   }
 
   /// Shows an inspector page (and the inspector if hidden).
-  void showInspector(InspectorPage page) => inspectorKey.currentState?.showPage(page);
+  /// Opens the inspector sidebar if hidden (set by the shell).
+  VoidCallback? revealInspector;
+
+  void showInspector(InspectorPage page) {
+    revealInspector?.call();
+    inspectorKey.currentState?.showPage(page);
+  }
 
   // ───────────────────────────── export ─────────────────────────────
 

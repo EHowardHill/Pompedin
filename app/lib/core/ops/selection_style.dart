@@ -1,3 +1,4 @@
+import '../geometry/bezier.dart';
 import '../model/drawing.dart';
 import '../model/shape.dart';
 import '../util/color.dart';
@@ -114,6 +115,11 @@ class EnableFill extends StyleChange {
   final Rgba color;
 }
 
+/// Moho's Reset Line Width: every point back to the shape's base width.
+class ResetWidths extends StyleChange {
+  const ResetWidths();
+}
+
 /// Changes the stamp texture of texture strokes (null: no-op, like the
 /// original's "N/A", which kept the old raster).
 class SetTexture extends StyleChange {
@@ -161,6 +167,14 @@ Shape applyStyleToShape(Shape s, StyleChange c) {
           return s.fillColor == null ? s : s.copyWith(fillColor: () => null);
         case SetTexture():
           return s;
+        case ResetWidths():
+          if (!s.subpaths.any((p) => p.segments.any((g) => g.width != 1))) return s;
+          return s.copyWith(
+            subpaths: [
+              for (final p in s.subpaths)
+                BezierPath([for (final g in p.segments) g.copyWith(width: 1)], closed: p.closed),
+            ],
+          );
       }
     case PressureStroke():
       switch (c) {

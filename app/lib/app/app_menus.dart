@@ -75,12 +75,12 @@ class AppMenus extends StatelessWidget {
   PlatformMenuItem _item(String label, VoidCallback? onSelected, {MenuSerializableShortcut? key}) =>
       PlatformMenuItem(label: label, onSelected: onSelected, shortcut: key);
 
-  /// Menu item mirroring a remappable action. Only Cmd/Alt combos become
-  /// menu key equivalents; bare keys are dispatched by the shell so that
-  /// they never fire while typing in a text field.
+  /// Menu item mirroring a remappable action. Only Cmd combos become menu
+  /// key equivalents; bare and ⌥ keys (⌥← moves by word) are dispatched
+  /// by the shell so that they never fire while typing in a text field.
   PlatformMenuItem _action(String label, String actionId) {
     final combo = commands.app.keymap.comboFor(actionId);
-    final hasMod = combo != null && (combo.contains('cmd') || combo.contains('alt'));
+    final hasMod = combo != null && combo.contains('cmd');
     return PlatformMenuItem(
       label: label,
       shortcut: hasMod ? _activator(combo) : null,
@@ -261,6 +261,7 @@ class AppMenus extends StatelessWidget {
               _item('Smooth', () => c.pathOp((a) => a.smooth())),
               _item('Close Path', () => c.pathOp((a) => a.close())),
               _item('Reverse Direction', () => c.pathOp((a) => a.reverse())),
+              _action('Reset Line Width', 'reset-line-width'),
             ],
           ),
           PlatformMenu(
@@ -282,6 +283,10 @@ class AppMenus extends StatelessWidget {
               _action('Play / Stop', 'play'),
               _action('Next Frame', 'next-frame'),
               _action('Previous Frame', 'prev-frame'),
+              _action('Next Keyframe', 'next-keyframe'),
+              _action('Previous Keyframe', 'prev-keyframe'),
+              _action('Rewind', 'first-frame'),
+              _action('Go to End', 'last-frame'),
             ],
           ),
           PlatformMenuItemGroup(
@@ -331,6 +336,7 @@ class AppMenus extends StatelessWidget {
             members: [
               _action('Grid', 'toggle-grid'),
               _action('Onion Skins', 'toggle-onion'),
+              _action('Safe Zones', 'toggle-safe-zone'),
               _action('Horizontal Symmetry', 'sym-h'),
               _action('Vertical Symmetry', 'sym-v'),
               _item('Guides…', () => c.showInspector(InspectorPage.guides)),

@@ -39,11 +39,13 @@ class _AppShellState extends State<AppShell> {
   @override
   void initState() {
     super.initState();
+    cmd.revealInspector = _revealInspector;
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
 
   @override
   void dispose() {
+    if (cmd.revealInspector == _revealInspector) cmd.revealInspector = null;
     _focus.dispose();
     super.dispose();
   }
@@ -63,6 +65,28 @@ class _AppShellState extends State<AppShell> {
   MacosWindowScope? get _window {
     final c = _content.currentContext;
     return c == null ? null : MacosWindowScope.maybeOf(c);
+  }
+
+  /// iPad portrait: room for one sidebar, so opening one closes the other.
+  bool get _oneSidebar =>
+      isTouchPlatform && MediaQuery.sizeOf(context).width < _SidebarFollower.narrowBelow;
+
+  void _toggleLayers() {
+    final w = _window;
+    if (w == null) return;
+    if (!w.isSidebarShown && _oneSidebar && w.isEndSidebarShown) w.toggleEndSidebar();
+    w.toggleSidebar();
+  }
+
+  void _toggleInspector() {
+    final w = _window;
+    if (w == null) return;
+    if (!w.isEndSidebarShown && _oneSidebar && w.isSidebarShown) w.toggleSidebar();
+    w.toggleEndSidebar();
+  }
+
+  void _revealInspector() {
+    if (_window?.isEndSidebarShown == false) _toggleInspector();
   }
 
   @override
@@ -155,6 +179,15 @@ class _AppShellState extends State<AppShell> {
     final editor = app.editor;
     final touch = isTouchPlatform;
     final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
+    final title = ListenableBuilder(
+      listenable: app,
+      builder: (context, _) => Text(
+        // iPad saves on its own (in place or for recovery): no "Edited".
+        app.doc.dirty && !touch ? '${app.title} — Edited' : app.title,
+        overflow: TextOverflow.ellipsis,
+        maxLines: 1,
+      ),
+    );
     return ToolBar(
       decoration: touch
           ? BoxDecoration(color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
@@ -171,19 +204,24 @@ class _AppShellState extends State<AppShell> {
                   semanticLabel: 'Show/Hide Layers',
                   icon: const MacosIcon(CupertinoIcons.sidebar_left, size: 20),
                   boxConstraints: const BoxConstraints(minWidth: 36, minHeight: 32),
-                  onPressed: () => _window?.toggleSidebar(),
+                  onPressed: _toggleLayers,
+                ),
+                const SizedBox(width: 10),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 170),
+                  child: DefaultTextStyle(
+                    style: MacosTheme.of(context).typography.title3
+                        .copyWith(fontSize: 15, fontWeight: MacosFontWeight.w590),
+                    child: title,
+                  ),
                 ),
               ],
             )
           : null,
-      title: ListenableBuilder(
-        listenable: app,
-        builder: (context, _) => Text(
-          app.doc.dirty ? '${app.title} — Edited' : app.title,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ),
-      titleWidth: isTouchPlatform ? 180 : 260,
+      // On iPad the title sits in the leading row: macos_ui's overflow
+      // handler counts the title width twice, pushing actions into » early.
+      title: touch ? null : title,
+      titleWidth: 260,
       actions: [
         ToolBarIconButton(
           label: 'Undo',
@@ -199,36 +237,39 @@ class _AppShellState extends State<AppShell> {
           tooltipMessage: 'Redo (⇧⌘Z)',
           onPressed: cmd.redo,
         ),
-        const ToolBarDivider(),
-        ToolBarIconButton(
-          label: 'Previous Frame',
-          icon: const MacosIcon(CupertinoIcons.backward_end),
-          showLabel: false,
-          tooltipMessage: 'Previous Frame (←)',
-          onPressed: cmd.prevFrame,
-        ),
-        CustomToolbarItem(
-          inToolbarBuilder: (context) => ListenableBuilder(
-            listenable: editor,
-            builder: (context, _) => MacosIconButton(
-              semanticLabel: editor.playing ? 'Pause' : 'Play',
-              icon: MacosIcon(
-                editor.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
-                size: 18,
+        // The timeline's transport row has these on iPad.
+        if (!touch) ...[
+          const ToolBarDivider(),
+          ToolBarIconButton(
+            label: 'Previous Frame',
+            icon: const MacosIcon(CupertinoIcons.backward_end),
+            showLabel: false,
+            tooltipMessage: 'Previous Frame (←)',
+            onPressed: cmd.prevFrame,
+          ),
+          CustomToolbarItem(
+            inToolbarBuilder: (context) => ListenableBuilder(
+              listenable: editor,
+              builder: (context, _) => MacosIconButton(
+                semanticLabel: editor.playing ? 'Pause' : 'Play',
+                icon: MacosIcon(
+                  editor.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                  size: 18,
+                ),
+                boxConstraints: const BoxConstraints(minWidth: 30, minHeight: 28),
+                onPressed: editor.togglePlay,
               ),
-              boxConstraints: const BoxConstraints(minWidth: 30, minHeight: 28),
-              onPressed: editor.togglePlay,
             ),
           ),
-        ),
-        ToolBarIconButton(
-          label: 'Next Frame',
-          icon: const MacosIcon(CupertinoIcons.forward_end),
-          showLabel: false,
-          tooltipMessage: 'Next Frame (→)',
-          onPressed: cmd.nextFrame,
-        ),
-        const ToolBarSpacer(),
+          ToolBarIconButton(
+            label: 'Next Frame',
+            icon: const MacosIcon(CupertinoIcons.forward_end),
+            showLabel: false,
+            tooltipMessage: 'Next Frame (→)',
+            onPressed: cmd.nextFrame,
+          ),
+        ],
+        if (!touch) const ToolBarSpacer(),
         ToolBarIconButton(
           label: 'Onion Skins',
           icon: const MacosIcon(CupertinoIcons.square_stack_3d_up),
@@ -258,7 +299,7 @@ class _AppShellState extends State<AppShell> {
           icon: const MacosIcon(CupertinoIcons.sidebar_right),
           showLabel: false,
           tooltipMessage: 'Show/Hide Inspector',
-          onPressed: () => _window?.toggleEndSidebar(),
+          onPressed: _toggleInspector,
         ),
       ],
     );

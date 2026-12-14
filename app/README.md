@@ -2,17 +2,17 @@
 
 Frame-by-frame vector animation, rewritten in Flutter with a native look
 on each platform (macOS uses [macos_ui](https://pub.dev/packages/macos_ui)).
-This is the successor to the Tauri/Paper.js app in the repository root.
+It replaces the Tauri/Paper.js 1.x app.
 
 ## Requirements
 
 - Flutter **3.50.1** (stable) — `brew install --cask flutter`
 - Xcode (for macOS builds)
-- FFmpeg for MP4 export and non-WAV audio waveforms. The macOS build copies
-  a binary into `Pompedin.app/Contents/Resources/ffmpeg` automatically,
-  taken from (first found) `$POMPEDIN_FFMPEG`, `macos/ffmpeg/ffmpeg`, or
-  the legacy sidecar in `src-tauri/bin/`. Without one, the app falls back
-  to a system FFmpeg (`brew install ffmpeg`).
+- FFmpeg for MP4 export and non-WAV audio waveforms. The macOS build
+  bundles the pinned `macos/ffmpeg/ffmpeg-arm64` into
+  `Pompedin.app/Contents/Resources/ffmpeg` (override with `$POMPEDIN_FFMPEG`;
+  see [the licensing note](macos/ffmpeg/LICENSING.md)). Without a bundled
+  binary the app falls back to a system FFmpeg (`brew install ffmpeg`).
 
 ## Run and build
 

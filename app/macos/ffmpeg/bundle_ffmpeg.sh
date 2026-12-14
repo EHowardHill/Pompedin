@@ -1,11 +1,11 @@
 #!/bin/sh
 # Copies an FFmpeg binary into Pompedin.app/Contents/Resources/ffmpeg so MP4
-# export works without a system install. Looks for, in order:
-#   $POMPEDIN_FFMPEG, app/macos/ffmpeg/ffmpeg, the legacy Tauri sidecar.
-# If none exists the app falls back to a system ffmpeg (Homebrew etc.).
+# export works without a system install. Uses, in order:
+#   $POMPEDIN_FFMPEG, then the pinned arm64 build next to this script.
+# If neither exists the app falls back to a system ffmpeg (Homebrew etc.).
 set -e
 DEST="$BUILT_PRODUCTS_DIR/$CONTENTS_FOLDER_PATH/Resources"
-for c in "$POMPEDIN_FFMPEG" "$PROJECT_DIR/ffmpeg/ffmpeg" "$PROJECT_DIR/../../src-tauri/bin/ffmpeg-aarch64-apple-darwin"; do
+for c in "$POMPEDIN_FFMPEG" "$PROJECT_DIR/ffmpeg/ffmpeg-arm64"; do
   if [ -n "$c" ] && [ -f "$c" ]; then
     mkdir -p "$DEST"
     cp -f "$c" "$DEST/ffmpeg"

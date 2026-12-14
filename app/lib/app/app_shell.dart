@@ -56,6 +56,15 @@ class _AppShellState extends State<AppShell> {
     return cmd.handleKey(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
+  /// Inside the window, so toolbar buttons (built from the shell's
+  /// context, above the window) can reach its sidebars.
+  final _content = GlobalKey();
+
+  MacosWindowScope? get _window {
+    final c = _content.currentContext;
+    return c == null ? null : MacosWindowScope.maybeOf(c);
+  }
+
   @override
   Widget build(BuildContext context) {
     final editor = app.editor;
@@ -102,33 +111,37 @@ class _AppShellState extends State<AppShell> {
             toolBar: _toolbar(context),
             children: [
               ContentArea(
-                builder: (context, _) => VerticalSplit(
-                  initialBottom: panels.bottom,
-                  onChanged: (h) => app.prefs.setPanels(panels.right, h),
-                  top: Container(
-                    color: dark ? const Color(0xFF1E1E1E) : const Color(0xFFE8E8EA),
-                    child: Stack(
-                      children: [
-                        Positioned.fill(
-                          child: CanvasView(
-                            editor: editor,
-                            renderer: app.renderer,
-                            dark: dark,
-                            onUndo: cmd.undo,
-                            onRedo: cmd.redo,
+                builder: (context, _) => _SidebarFollower(
+                  key: _content,
+                  enabled: touch,
+                  child: VerticalSplit(
+                    initialBottom: panels.bottom,
+                    onChanged: (h) => app.prefs.setPanels(panels.right, h),
+                    top: Container(
+                      color: dark ? const Color(0xFF1E1E1E) : const Color(0xFFE8E8EA),
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: CanvasView(
+                              editor: editor,
+                              renderer: app.renderer,
+                              dark: dark,
+                              onUndo: cmd.undo,
+                              onRedo: cmd.redo,
+                            ),
                           ),
-                        ),
-                        Positioned(
-                          left: 10,
-                          top: 10,
-                          child: ToolStrip(editor: editor, keymap: app.keymap),
-                        ),
-                        Positioned(right: 10, bottom: 10, child: _ZoomBadge(controller: app)),
-                        Positioned.fill(child: ToastOverlay(controller: app.toasts)),
-                      ],
+                          Positioned(
+                            left: 10,
+                            top: 10,
+                            child: ToolStrip(editor: editor, keymap: app.keymap),
+                          ),
+                          Positioned(right: 10, bottom: 10, child: _ZoomBadge(controller: app)),
+                          Positioned.fill(child: ToastOverlay(controller: app.toasts)),
+                        ],
+                      ),
                     ),
+                    bottom: TimelinePanel(editor: editor),
                   ),
-                  bottom: TimelinePanel(editor: editor),
                 ),
               ),
             ],
@@ -158,7 +171,7 @@ class _AppShellState extends State<AppShell> {
                   semanticLabel: 'Show/Hide Layers',
                   icon: const MacosIcon(CupertinoIcons.sidebar_left, size: 20),
                   boxConstraints: const BoxConstraints(minWidth: 36, minHeight: 32),
-                  onPressed: () => MacosWindowScope.of(context).toggleSidebar(),
+                  onPressed: () => _window?.toggleSidebar(),
                 ),
               ],
             )
@@ -245,7 +258,7 @@ class _AppShellState extends State<AppShell> {
           icon: const MacosIcon(CupertinoIcons.sidebar_right),
           showLabel: false,
           tooltipMessage: 'Show/Hide Inspector',
-          onPressed: () => MacosWindowScope.of(context).toggleEndSidebar(),
+          onPressed: () => _window?.toggleEndSidebar(),
         ),
       ],
     );
@@ -293,3 +306,41 @@ class _ZoomBadge extends StatelessWidget {
 
 /// Kept for discoverability of tool ids in the shell.
 const shellTools = ToolId.values;
+
+/// On iPad, collapses the Layers sidebar when the screen turns narrow
+/// (portrait) and brings it back when it turns wide again. Only the turn
+/// itself changes it, so the Layers button works in either orientation.
+class _SidebarFollower extends StatefulWidget {
+  const _SidebarFollower({super.key, required this.enabled, required this.child});
+
+  final bool enabled;
+  final Widget child;
+
+  /// Logical width (after touch scaling) below which the screen is narrow.
+  static const narrowBelow = 1000.0;
+
+  @override
+  State<_SidebarFollower> createState() => _SidebarFollowerState();
+}
+
+class _SidebarFollowerState extends State<_SidebarFollower> {
+  bool? _narrow;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.enabled) return;
+    final narrow = MediaQuery.sizeOf(context).width < _SidebarFollower.narrowBelow;
+    final before = _narrow;
+    _narrow = narrow;
+    if (before == null || before == narrow) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _narrow != narrow) return;
+      final scope = MacosWindowScope.maybeOf(context);
+      if (scope != null && scope.isSidebarShown == narrow) scope.toggleSidebar();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

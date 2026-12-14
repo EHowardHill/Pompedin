@@ -49,6 +49,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a narrow panel scrolls its transport row instead of overflowing', (tester) async {
+    await setSurface(tester, const Size(300, 400));
+    ed = makeEditor();
+    await tester.pumpWidget(host(TimelinePanel(editor: ed)));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('timeline-length')), findsOneWidget);
+  });
+
   testWidgets('clicking a cell moves the playhead', (tester) async {
     await pumpTimeline(tester);
     await mouseClick(tester, cell(tester, 1, 5));

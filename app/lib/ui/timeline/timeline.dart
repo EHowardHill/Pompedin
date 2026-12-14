@@ -1166,50 +1166,62 @@ class _TimelineHeaderBar extends StatelessWidget {
             ),
           ],
         );
+    // Scrolls sideways instead of overflowing when the panel is narrow
+    // (iPad portrait with both sidebars open).
     return SizedBox(
       height: kTimelineHeaderH,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: [
-            btn(CupertinoIcons.backward_end_fill, 'Previous Frame (←)', () => onStep(-1)),
-            btn(
-              editor.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
-              editor.playing ? 'Pause (Space)' : 'Play (Space)',
-              editor.togglePlay,
-              key: const ValueKey('timeline-play'),
+      child: LayoutBuilder(
+        builder: (context, box) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: box.maxWidth),
+            child: IntrinsicWidth(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  children: [
+                    btn(CupertinoIcons.backward_end_fill, 'Previous Frame (←)', () => onStep(-1)),
+                    btn(
+                      editor.playing ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill,
+                      editor.playing ? 'Pause (Space)' : 'Play (Space)',
+                      editor.togglePlay,
+                      key: const ValueKey('timeline-play'),
+                    ),
+                    btn(CupertinoIcons.forward_end_fill, 'Next Frame (→)', () => onStep(1)),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${doc.frame + 1} / ${doc.project.length}',
+                      key: const ValueKey('timeline-frame-display'),
+                      style: textStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                    ),
+                    const SizedBox(width: 12),
+                    btn(
+                      CupertinoIcons.plus_square,
+                      'New Frame (F5)',
+                      () => doc.addKeyframe(duplicate: false),
+                      key: const ValueKey('timeline-new-frame'),
+                    ),
+                    btn(
+                      CupertinoIcons.plus_square_on_square,
+                      'Duplicate Frame (F6)',
+                      () => doc.addKeyframe(duplicate: true),
+                      key: const ValueKey('timeline-dup-frame'),
+                    ),
+                    btn(
+                      CupertinoIcons.minus_square,
+                      'Delete Frame (Shift+F5)',
+                      () => doc.deleteKeyframe(),
+                      key: const ValueKey('timeline-del-frame'),
+                    ),
+                    const Spacer(),
+                    numField('FPS', fpsCtl, fpsFocus, const ValueKey('timeline-fps'), true),
+                    const SizedBox(width: 10),
+                    numField('Length', lenCtl, lenFocus, const ValueKey('timeline-length'), false),
+                  ],
+                ),
+              ),
             ),
-            btn(CupertinoIcons.forward_end_fill, 'Next Frame (→)', () => onStep(1)),
-            const SizedBox(width: 8),
-            Text(
-              '${doc.frame + 1} / ${doc.project.length}',
-              key: const ValueKey('timeline-frame-display'),
-              style: textStyle.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
-            ),
-            const SizedBox(width: 12),
-            btn(
-              CupertinoIcons.plus_square,
-              'New Frame (F5)',
-              () => doc.addKeyframe(duplicate: false),
-              key: const ValueKey('timeline-new-frame'),
-            ),
-            btn(
-              CupertinoIcons.plus_square_on_square,
-              'Duplicate Frame (F6)',
-              () => doc.addKeyframe(duplicate: true),
-              key: const ValueKey('timeline-dup-frame'),
-            ),
-            btn(
-              CupertinoIcons.minus_square,
-              'Delete Frame (Shift+F5)',
-              () => doc.deleteKeyframe(),
-              key: const ValueKey('timeline-del-frame'),
-            ),
-            const Spacer(),
-            numField('FPS', fpsCtl, fpsFocus, const ValueKey('timeline-fps'), true),
-            const SizedBox(width: 10),
-            numField('Length', lenCtl, lenFocus, const ValueKey('timeline-length'), false),
-          ],
+          ),
         ),
       ),
     );

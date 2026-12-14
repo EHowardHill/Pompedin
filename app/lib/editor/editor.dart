@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
@@ -84,6 +86,7 @@ class Editor extends ChangeNotifier {
   late Map<ToolId, CanvasTool> _tools;
 
   ToolId _tool = ToolId.select;
+  bool _disposed = false;
   ViewTransform _view = const ViewTransform();
   bool _playing = false;
   WorkspacePrefs _prefs = const WorkspacePrefs();
@@ -144,11 +147,27 @@ class Editor extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Called by the canvas as it lays out. The first size fits the canvas;
+  /// later sizes (window resize, iPad rotation) keep a fitted view fitted
+  /// and leave a zoomed or panned view alone.
   void setViewport(Size size) {
     if (size == _view.viewport) return;
     final first = _view.viewport == const ViewTransform().viewport;
+    final fitted = _view.fit(project.width, project.height);
+    final wasFit =
+        (_view.zoom - fitted.zoom).abs() < 1e-9 &&
+        _view.center == fitted.center &&
+        _view.rotation == 0;
     _view = _view.copyWith(viewport: size);
-    if (first) _view = _view.fit(project.width, project.height);
+    if (first || wasFit) {
+      _view = _view.fit(project.width, project.height);
+      // Mid-layout: tell listeners (the zoom badge) after this frame.
+      if (!first) {
+        scheduleMicrotask(() {
+          if (!_disposed) notifyListeners();
+        });
+      }
+    }
   }
 
   void fitToScreen() => view = _view.fit(project.width, project.height);
@@ -232,6 +251,7 @@ class Editor extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     doc.removeListener(_onDoc);
     for (final t in _tools.values) {
       t.cancel();

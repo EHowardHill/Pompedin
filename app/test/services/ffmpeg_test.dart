@@ -40,7 +40,21 @@ void main() {
       final s = a.join(' ');
       expect(s, contains('-map 0:v:0 -map 1:a:0?'));
       expect(s, contains('-vf pad=ceil(iw/2)*2:ceil(ih/2)*2'));
-      expect(s, contains('-c:a aac -b:a 192k -filter:a volume=0.80'));
+      expect(
+        s,
+        contains('-c:a aac_at -ar 48000 -ac 2 -b:a 192k -aac_at_mode cvbr -filter:a volume=0.80'),
+      );
+      final native = buildMp4Args(
+        width: 2,
+        height: 2,
+        fps: 1,
+        frameCount: 1,
+        outputPath: 'o.mp4',
+        audioPath: 'a.wav',
+        audioEncoder: AacEncoder.native,
+      ).join(' ');
+      expect(native, contains('-c:a aac -ar 48000 -ac 2 -b:a 192k -filter:a'));
+      expect(native, isNot(contains('aac_at_mode')));
       expect(s, contains('-t 7.0000'));
       expect(a.last, '/o.mp4');
     });
@@ -99,6 +113,12 @@ Encoders:
       expect(H264Encoder.pick({'aac', 'mpeg4'}), isNull);
     });
 
+    test('prefers Apple AAC, falls back to the native encoder', () {
+      expect(AacEncoder.pick({'aac', 'aac_at'}), AacEncoder.audiotoolbox);
+      expect(AacEncoder.pick({'aac'}), AacEncoder.native);
+      expect(AacEncoder.pick({}), AacEncoder.native);
+    });
+
     test('the bundled binary is LGPL with VideoToolbox', () async {
       final bin = File('macos/ffmpeg/ffmpeg-arm64');
       if (!Platform.isMacOS || !bin.existsSync()) return;
@@ -107,7 +127,8 @@ Encoders:
       expect('${l.stdout}', isNot(contains('GNU General Public License as published')));
       final enc = await FfmpegLocator().encoders(bin.path);
       expect(H264Encoder.pick(enc), H264Encoder.videotoolbox);
-      expect(enc, contains('aac'));
+      expect(AacEncoder.pick(enc), AacEncoder.audiotoolbox);
+      expect(enc, isNot(contains('aac')), reason: 'only Apple\'s AAC encoder is bundled');
     });
   });
 

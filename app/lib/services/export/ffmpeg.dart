@@ -168,6 +168,22 @@ enum H264Encoder {
   }
 }
 
+/// AAC encoders, in order of preference.
+enum AacEncoder {
+  /// Apple AudioToolbox (system encoder; patent licensing via Apple).
+  audiotoolbox('aac_at'),
+
+  /// FFmpeg's built-in encoder (fallback for non-Apple builds).
+  native('aac');
+
+  const AacEncoder(this.ffmpegName);
+  final String ffmpegName;
+
+  /// Best encoder among [available]; falls back to [native].
+  static AacEncoder pick(Set<String> available) =>
+      available.contains(audiotoolbox.ffmpegName) ? audiotoolbox : native;
+}
+
 /// Parses `ffmpeg -hide_banner -encoders` output into encoder names.
 Set<String> parseEncoders(String output) {
   final names = <String>{};
@@ -196,6 +212,7 @@ List<String> buildMp4Args({
   required int frameCount,
   required String outputPath,
   H264Encoder encoder = H264Encoder.videotoolbox,
+  AacEncoder audioEncoder = AacEncoder.audiotoolbox,
   String? audioPath,
   double audioVolume = 1,
 }) {
@@ -243,9 +260,17 @@ List<String> buildMp4Args({
     'pad=ceil(iw/2)*2:ceil(ih/2)*2',
     if (audioPath != null) ...[
       '-c:a',
-      'aac',
+      audioEncoder.ffmpegName,
+      // Normalise to 48 kHz stereo: the video standard, and Apple's encoder
+      // rejects low-rate sources (e.g. 8 kHz mono) at 192 kbit/s.
+      '-ar',
+      '48000',
+      '-ac',
+      '2',
       '-b:a',
       '192k',
+      // Constrained VBR: Apple's highest-quality mode at a target bitrate.
+      if (audioEncoder == AacEncoder.audiotoolbox) ...['-aac_at_mode', 'cvbr'],
       '-filter:a',
       'volume=${audioVolume.clamp(0.0, 1.0).toStringAsFixed(2)}',
     ],

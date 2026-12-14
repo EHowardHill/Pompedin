@@ -218,7 +218,8 @@ void main() {
       );
       final info = (await Process.run(bin, ['-hide_banner', '-i', out])).stderr as String;
       expect(info, contains('h264 (High)'));
-      expect(info, contains('aac'));
+      expect(info, contains('aac (LC)'));
+      expect(info, contains('48000 Hz, stereo'));
     });
   });
 

@@ -25,7 +25,7 @@ cd "ffmpeg-$VERSION"
   --disable-network --disable-autodetect --disable-debug \
   --enable-videotoolbox --enable-audiotoolbox --enable-zlib \
   --disable-everything \
-  --enable-encoder=h264_videotoolbox,hevc_videotoolbox,aac,aac_at,pcm_f32le,pcm_s16le,rawvideo,png \
+  --enable-encoder=h264_videotoolbox,hevc_videotoolbox,aac_at,pcm_f32le,pcm_s16le,rawvideo,png \
   --enable-decoder=rawvideo,png,aac,aac_at,aac_latm,mp3,mp3float,mp3_at,flac,alac,alac_at,vorbis,opus,'pcm_*','adpcm_*' \
   --enable-demuxer=rawvideo,wav,w64,aiff,mp3,aac,flac,ogg,mov,matroska,caf,image2,image2pipe,png_pipe,pcm_f32le,pcm_s16le \
   --enable-muxer=mp4,mov,ipod,pcm_f32le,pcm_s16le,wav,null,rawvideo \

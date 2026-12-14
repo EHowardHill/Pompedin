@@ -13,6 +13,7 @@ IconData toolIcon(ToolId t) => switch (t) {
   ToolId.eraser => CupertinoIcons.bandage,
   ToolId.fill => CupertinoIcons.drop,
   ToolId.hideEdge => CupertinoIcons.eye_slash,
+  ToolId.lineWidth => CupertinoIcons.signature,
   ToolId.translate => CupertinoIcons.move,
   ToolId.rotate => CupertinoIcons.arrow_clockwise,
   ToolId.scale => CupertinoIcons.arrow_up_left_arrow_down_right,
@@ -25,7 +26,7 @@ IconData toolIcon(ToolId t) => switch (t) {
 /// Groups shown in the strip, separated by dividers.
 const toolGroups = [
   [ToolId.select, ToolId.lasso],
-  [ToolId.brush, ToolId.eraser, ToolId.fill, ToolId.hideEdge],
+  [ToolId.brush, ToolId.eraser, ToolId.fill, ToolId.lineWidth, ToolId.hideEdge],
   [ToolId.translate, ToolId.rotate, ToolId.scale],
   [ToolId.camera],
   [ToolId.zoom, ToolId.rotateView, ToolId.pan],
@@ -38,6 +39,7 @@ String toolActionId(ToolId t) => switch (t) {
   ToolId.eraser => 'tool-eraser',
   ToolId.fill => 'tool-fill',
   ToolId.hideEdge => 'tool-hide-edge',
+  ToolId.lineWidth => 'tool-line-width',
   ToolId.translate => 'tool-translate',
   ToolId.rotate => 'tool-rotate',
   ToolId.scale => 'tool-scale',

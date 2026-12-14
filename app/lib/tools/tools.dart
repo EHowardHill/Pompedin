@@ -3,6 +3,7 @@ import '../editor/tool.dart';
 import 'brush_tool.dart';
 import 'camera_tool.dart';
 import 'lasso_tool.dart';
+import 'line_width_tool.dart';
 import 'paint_tools.dart';
 import 'select_tool.dart';
 import 'selection_actions.dart';
@@ -12,6 +13,7 @@ import 'view_tools.dart';
 export 'brush_tool.dart';
 export 'camera_tool.dart';
 export 'lasso_tool.dart';
+export 'line_width_tool.dart';
 export 'paint_tools.dart';
 export 'select_tool.dart';
 export 'selection_actions.dart';
@@ -29,6 +31,7 @@ Map<ToolId, CanvasTool> buildTools(Editor editor) {
         ToolId.eraser => EraserTool(editor),
         ToolId.fill => FillTool(editor),
         ToolId.hideEdge => HideEdgeTool(editor),
+        ToolId.lineWidth => LineWidthTool(editor),
         ToolId.translate || ToolId.rotate || ToolId.scale => TransformTool(editor, id),
         ToolId.camera => CameraTool(editor),
         ToolId.zoom => ZoomTool(editor),

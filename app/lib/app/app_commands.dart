@@ -178,6 +178,8 @@ class AppCommands {
         doc.prevKeyframe();
       case 'reset-line-width':
         resetLineWidth();
+      case 'random-line-width':
+        randomLineWidth();
       case 'toggle-safe-zone':
         _brush((b) => b.copyWith(showSafeZone: !b.showSafeZone), 'Safe zones');
       case 'play':
@@ -218,6 +220,15 @@ class AppCommands {
       return;
     }
     sel.applyStyle(const ops.ResetWidths());
+  }
+
+  /// Moho's Random Line Width (⌘D) on the selected shapes.
+  void randomLineWidth() {
+    if (!sel.hasSelection) {
+      app.toasts.show('Select shapes to randomize their line width');
+      return;
+    }
+    sel.applyStyle(ops.RandomWidths(DateTime.now().microsecondsSinceEpoch & 0x7fffffff));
   }
 
   void _stopThen(VoidCallback f) {

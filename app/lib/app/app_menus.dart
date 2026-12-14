@@ -261,6 +261,7 @@ class AppMenus extends StatelessWidget {
               _item('Smooth', () => c.pathOp((a) => a.smooth())),
               _item('Close Path', () => c.pathOp((a) => a.close())),
               _item('Reverse Direction', () => c.pathOp((a) => a.reverse())),
+              _action('Random Line Width', 'random-line-width'),
               _action('Reset Line Width', 'reset-line-width'),
             ],
           ),

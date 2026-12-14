@@ -10,6 +10,7 @@ class VerticalSplit extends StatefulWidget {
     required this.initialBottom,
     this.minBottom = 120,
     this.maxBottom = 520,
+    this.minTop = 160,
     this.onChanged,
   });
 
@@ -18,6 +19,9 @@ class VerticalSplit extends StatefulWidget {
   final double initialBottom;
   final double minBottom;
   final double maxBottom;
+
+  /// Height [top] keeps when the split is dragged up.
+  final double minTop;
   final ValueChanged<double>? onChanged;
 
   @override
@@ -32,7 +36,7 @@ class _VerticalSplitState extends State<VerticalSplit> {
     final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
     return LayoutBuilder(
       builder: (context, c) {
-        final maxH = (c.maxHeight - 160).clamp(widget.minBottom, widget.maxBottom);
+        final maxH = (c.maxHeight - widget.minTop).clamp(widget.minBottom, widget.maxBottom);
         final h = _h.clamp(widget.minBottom, maxH);
         return Column(
           children: [

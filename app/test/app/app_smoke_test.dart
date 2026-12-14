@@ -10,6 +10,7 @@ import 'package:pompedin/editor/tool.dart';
 import 'package:pompedin/ui/canvas/canvas_view.dart';
 import 'package:pompedin/main.dart';
 import 'package:pompedin/ui/inspector/inspector.dart';
+import 'package:pompedin/ui/layers/layers_panel.dart';
 import 'package:pompedin/services/preferences.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -113,7 +114,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(PlatformMenuBar), findsNothing);
-    expect(find.byKey(const Key('toolbar.layers')), findsOneWidget);
+    expect(find.byKey(const Key('touchMenu.button')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('touchMenu.button')));
     await tester.pumpAndSettle();
@@ -148,48 +149,39 @@ void main() {
     return () => MacosWindowScope.of(tester.element(find.byType(ContentArea)));
   }
 
-  testWidgets('iPad portrait hides Layers; the button and rotation bring it back', (tester) async {
+  testWidgets('iPad portrait: one sidebar holds Inspector and Layers', (tester) async {
     debugTouchPlatformOverride = true;
     addTearDown(() => debugTouchPlatformOverride = null);
     final scope = await pumpApp(tester, const Size(952, 1269));
-    expect(scope().isSidebarShown, isFalse);
-
-    await tester.tap(find.byKey(const Key('toolbar.layers')));
-    await tester.pumpAndSettle();
-    expect(scope().isSidebarShown, isTrue);
-    await tester.tap(find.byKey(const Key('toolbar.layers')));
-    await tester.pumpAndSettle();
-    expect(scope().isSidebarShown, isFalse);
-
-    // Turning to landscape shows it; back to portrait hides it again.
-    await tester.binding.setSurfaceSize(const Size(1269, 952));
-    await tester.pumpAndSettle();
-    expect(scope().isSidebarShown, isTrue);
-    await tester.binding.setSurfaceSize(const Size(952, 1269));
-    await tester.pumpAndSettle();
-    expect(scope().isSidebarShown, isFalse);
-    expect(tester.takeException(), isNull);
-
-    // Portrait has room for one sidebar: opening Layers closes the
-    // Inspector, and a menu that needs the Inspector reopens it.
-    // (Opening Layers above already closed it.)
-    expect(scope().isEndSidebarShown, isFalse);
-    await tester.tap(
-      find.byWidgetPredicate((w) => w is MacosIcon && w.icon == CupertinoIcons.sidebar_right),
-    );
-    await tester.pumpAndSettle();
+    expect(scope().isSidebarShown, isFalse, reason: 'no left sidebar');
     expect(scope().isEndSidebarShown, isTrue);
-    await tester.tap(find.byKey(const Key('toolbar.layers')));
+    expect(find.byType(LayersPanel), findsOneWidget);
+    expect(find.byType(Inspector), findsOneWidget);
+
+    // Hiding the sidebar hides both; a menu that needs the Inspector
+    // brings it back.
+    final toggle = find.byWidgetPredicate(
+      (w) => w is MacosIcon && w.icon == CupertinoIcons.sidebar_right,
+    );
+    await tester.tap(toggle);
     await tester.pumpAndSettle();
-    expect(scope().isSidebarShown, isTrue);
     expect(scope().isEndSidebarShown, isFalse);
+    expect(find.byType(LayersPanel).hitTestable(), findsNothing);
     tester
         .state<PompedinAppState>(find.byType(PompedinApp))
         .commands
         .showInspector(InspectorPage.camera);
     await tester.pumpAndSettle();
     expect(scope().isEndSidebarShown, isTrue);
-    expect(scope().isSidebarShown, isFalse);
+    expect(tester.takeException(), isNull);
+
+    // Rotating keeps the layout.
+    await tester.binding.setSurfaceSize(const Size(1269, 952));
+    await tester.pumpAndSettle();
+    expect(scope().isEndSidebarShown, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.binding.setSurfaceSize(const Size(952, 1269));
+    await tester.pumpAndSettle();
 
     // The toolbar has no play controls on iPad (the timeline has them),
     // so nothing overflows into the » menu.
@@ -203,7 +195,22 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('the Inspector toolbar button toggles the inspector', (tester) async {
+  testWidgets('dragging the sidebar divider resizes Layers and is remembered', (tester) async {
+    await pumpApp(tester, const Size(1440, 900));
+    final layers = find.byType(LayersPanel);
+    final before = tester.getSize(layers).height;
+    // The 5 px divider sits right above the "LAYERS" header.
+    final header = find.text('LAYERS');
+    final divider = Offset(tester.getCenter(header).dx, tester.getTopLeft(header).dy - 6.5);
+    await tester.dragFrom(divider, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(layers).height, greaterThan(before + 40));
+    final prefs = tester.state<PompedinAppState>(find.byType(PompedinApp)).controller.prefs;
+    expect(prefs.layersHeight, greaterThan(360));
+    await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('the sidebar toolbar button toggles the sidebar', (tester) async {
     final scope = await pumpApp(tester, const Size(1440, 900));
     final before = scope().isEndSidebarShown;
     await tester.tap(

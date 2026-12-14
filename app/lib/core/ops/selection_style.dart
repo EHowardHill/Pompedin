@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../geometry/bezier.dart';
 import '../model/drawing.dart';
 import '../model/shape.dart';
@@ -120,6 +122,14 @@ class ResetWidths extends StyleChange {
   const ResetWidths();
 }
 
+/// Moho's Random Line Width: each point gets a random width between
+/// [min] and [max] times the base width (seeded, so it can be repeated).
+class RandomWidths extends StyleChange {
+  const RandomWidths(this.seed, {this.min = 0.5, this.max = 1.5});
+  final int seed;
+  final double min, max;
+}
+
 /// Changes the stamp texture of texture strokes (null: no-op, like the
 /// original's "N/A", which kept the old raster).
 class SetTexture extends StyleChange {
@@ -167,6 +177,18 @@ Shape applyStyleToShape(Shape s, StyleChange c) {
           return s.fillColor == null ? s : s.copyWith(fillColor: () => null);
         case SetTexture():
           return s;
+        case RandomWidths(:final seed, :final min, :final max):
+          if (!s.hasStroke) return s;
+          final rnd = math.Random(seed);
+          return s.copyWith(
+            subpaths: [
+              for (final p in s.subpaths)
+                BezierPath([
+                  for (final g in p.segments)
+                    g.copyWith(width: min + rnd.nextDouble() * (max - min)),
+                ], closed: p.closed),
+            ],
+          );
         case ResetWidths():
           if (!s.subpaths.any((p) => p.segments.any((g) => g.width != 1))) return s;
           return s.copyWith(

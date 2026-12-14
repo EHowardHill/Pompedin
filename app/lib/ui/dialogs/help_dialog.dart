@@ -24,6 +24,9 @@ const helpSections = <HelpSection>[
         'drawing on a frame that has no key creates one automatically, and the drawing holds '
         'until the next key.',
     [
+      'The sidebar on the right holds the Inspector above the Layers panel; drag the line '
+          'between them to share the height. The sidebar button at the right of the toolbar '
+          'hides both, leaving the whole window to the canvas and timeline.',
       'Inspector › Project: canvas size and presets, frame rate, length, film grain and the '
           'soundtrack.',
       'Inspector › Project › Workspace: appearance (System / Light / Dark), canvas background, '
@@ -41,6 +44,10 @@ const helpSections = <HelpSection>[
           'Object › Path › Reset Line Width (⌘⌥L) evens them out.',
       'Eraser (E) — cuts strokes away from the active drawing.',
       'Fill (P) — paint bucket for closed regions.',
+      'Line Width (W) — drag a point of a stroke sideways to change the line width there '
+          '(right widens, left narrows). With several points selected in Select\'s point mode, '
+          'dragging one changes them all. ⌥-click resets a point. Object › Path › Random Line '
+          'Width (⌘D) varies the widths of the selected shapes.',
       'Hide Edge (H) — hides or shows individual stroke edges.',
       'Eyedropper (L) — picks a stroke colour. Tap Left ⌥ alone to pick a stroke colour, '
           'Right ⌥ to pick a fill colour.',

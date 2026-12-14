@@ -7,6 +7,7 @@ import 'package:macos_ui/macos_ui.dart';
 import '../editor/tool.dart';
 import '../ui/canvas/canvas_view.dart';
 import '../ui/inspector/inspector.dart';
+import '../ui/inspector/widgets.dart' show SectionHeader;
 import '../ui/layers/layers_panel.dart';
 import '../ui/timeline/timeline.dart';
 import 'app_commands.dart';
@@ -18,8 +19,10 @@ import 'touch.dart';
 import 'touch_menu.dart';
 import 'tool_strip.dart';
 
-/// The main window: layers sidebar, canvas + tool strip, timeline, and the
-/// inspector on the right, under a native unified toolbar and menu bar.
+/// The main window: canvas + tool strip and timeline, with one sidebar on
+/// the right holding the Inspector above the Layers panel, under a native
+/// unified toolbar and menu bar. Hiding the sidebar leaves the whole width
+/// to the canvas and timeline.
 class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.controller, required this.commands});
 
@@ -67,23 +70,7 @@ class _AppShellState extends State<AppShell> {
     return c == null ? null : MacosWindowScope.maybeOf(c);
   }
 
-  /// iPad portrait: room for one sidebar, so opening one closes the other.
-  bool get _oneSidebar =>
-      isTouchPlatform && MediaQuery.sizeOf(context).width < _SidebarFollower.narrowBelow;
-
-  void _toggleLayers() {
-    final w = _window;
-    if (w == null) return;
-    if (!w.isSidebarShown && _oneSidebar && w.isEndSidebarShown) w.toggleEndSidebar();
-    w.toggleSidebar();
-  }
-
-  void _toggleInspector() {
-    final w = _window;
-    if (w == null) return;
-    if (!w.isEndSidebarShown && _oneSidebar && w.isSidebarShown) w.toggleSidebar();
-    w.toggleEndSidebar();
-  }
+  void _toggleInspector() => _window?.toggleEndSidebar();
 
   void _revealInspector() {
     if (_window?.isEndSidebarShown == false) _toggleInspector();
@@ -106,38 +93,49 @@ class _AppShellState extends State<AppShell> {
         autofocus: true,
         onKeyEvent: _onKey,
         child: MacosWindow(
-          sidebar: Sidebar(
-            decoration: panel,
-            shownByDefault: !touch || MediaQuery.sizeOf(context).width > 1000,
-            minWidth: 210,
-            startWidth: 230,
-            maxWidth: 360,
-            builder: (context, scroll) => LayersPanel(
-              editor: editor,
-              onImportImage: app.importImage,
-              backgroundColor: const Color(0x00000000),
-            ),
-          ),
           endSidebar: Sidebar(
             decoration: panel,
             minWidth: 250,
             startWidth: panels.right,
             maxWidth: 420,
             shownByDefault: true,
-            builder: (context, scroll) => Inspector(
-              key: cmd.inspectorKey,
-              editor: editor,
-              brushes: app.brushes,
-              callbacks: cmd.inspectorCallbacks(context),
+            builder: (context, scroll) => VerticalSplit(
+              key: const Key('sidebar.split'),
+              initialBottom: app.prefs.layersHeight,
+              minBottom: 140,
+              maxBottom: 1200,
+              minTop: 200,
+              onChanged: app.prefs.setLayersHeight,
+              top: Inspector(
+                key: cmd.inspectorKey,
+                editor: editor,
+                brushes: app.brushes,
+                callbacks: cmd.inspectorCallbacks(context),
+              ),
+              bottom: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    child: SectionHeader('Layers', first: true),
+                  ),
+                  Expanded(
+                    child: LayersPanel(
+                      editor: editor,
+                      onImportImage: app.importImage,
+                      backgroundColor: const Color(0x00000000),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           child: MacosScaffold(
             toolBar: _toolbar(context),
             children: [
               ContentArea(
-                builder: (context, _) => _SidebarFollower(
+                builder: (context, _) => KeyedSubtree(
                   key: _content,
-                  enabled: touch,
                   child: VerticalSplit(
                     initialBottom: panels.bottom,
                     onChanged: (h) => app.prefs.setPanels(panels.right, h),
@@ -198,13 +196,6 @@ class _AppShellState extends State<AppShell> {
               children: [
                 TouchMenuButton(
                   menus: () => AppMenus(commands: cmd, child: const SizedBox()).menus(),
-                ),
-                MacosIconButton(
-                  key: const Key('toolbar.layers'),
-                  semanticLabel: 'Show/Hide Layers',
-                  icon: const MacosIcon(CupertinoIcons.sidebar_left, size: 20),
-                  boxConstraints: const BoxConstraints(minWidth: 36, minHeight: 32),
-                  onPressed: _toggleLayers,
                 ),
                 const SizedBox(width: 10),
                 ConstrainedBox(
@@ -278,7 +269,7 @@ class _AppShellState extends State<AppShell> {
           onPressed: cmd.toggleOnion,
         ),
         // On iPad, pinching and the zoom badge cover this; keep room for
-        // Export and the Inspector toggle.
+        // Export and the sidebar toggle.
         if (!isTouchPlatform)
           ToolBarIconButton(
             label: 'Fit to Screen',
@@ -295,10 +286,10 @@ class _AppShellState extends State<AppShell> {
           onPressed: () => unawaited(cmd.exportVideo(context)),
         ),
         ToolBarIconButton(
-          label: 'Inspector',
+          label: 'Sidebar',
           icon: const MacosIcon(CupertinoIcons.sidebar_right),
           showLabel: false,
-          tooltipMessage: 'Show/Hide Inspector',
+          tooltipMessage: 'Show/Hide Sidebar',
           onPressed: _toggleInspector,
         ),
       ],
@@ -347,41 +338,3 @@ class _ZoomBadge extends StatelessWidget {
 
 /// Kept for discoverability of tool ids in the shell.
 const shellTools = ToolId.values;
-
-/// On iPad, collapses the Layers sidebar when the screen turns narrow
-/// (portrait) and brings it back when it turns wide again. Only the turn
-/// itself changes it, so the Layers button works in either orientation.
-class _SidebarFollower extends StatefulWidget {
-  const _SidebarFollower({super.key, required this.enabled, required this.child});
-
-  final bool enabled;
-  final Widget child;
-
-  /// Logical width (after touch scaling) below which the screen is narrow.
-  static const narrowBelow = 1000.0;
-
-  @override
-  State<_SidebarFollower> createState() => _SidebarFollowerState();
-}
-
-class _SidebarFollowerState extends State<_SidebarFollower> {
-  bool? _narrow;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (!widget.enabled) return;
-    final narrow = MediaQuery.sizeOf(context).width < _SidebarFollower.narrowBelow;
-    final before = _narrow;
-    _narrow = narrow;
-    if (before == null || before == narrow) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _narrow != narrow) return;
-      final scope = MacosWindowScope.maybeOf(context);
-      if (scope != null && scope.isSidebarShown == narrow) scope.toggleSidebar();
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
-}

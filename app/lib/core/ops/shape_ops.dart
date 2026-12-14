@@ -341,3 +341,18 @@ Drawing replaceShape(Drawing d, int i, Shape s) {
 /// Valid, sorted selection indices.
 List<int> validSelection(Drawing d, Iterable<int> selection) =>
     selection.where((i) => i >= 0 && i < d.shapes.length).toList()..sort();
+
+/// An older pressure stroke as an editable path: one sharp point per
+/// sample, stroke width = its widest sample, per-point widths relative to
+/// that. Renders the same (both are swept round-brush outlines).
+PathShape pressureToPath(PressureStroke s) {
+  final w = s.maxWidth > 0 ? s.maxWidth : 1.0;
+  return PathShape(
+    subpaths: [
+      BezierPath([for (final q in s.points) Segment(q.point, Vec.zero, Vec.zero, q.width / w)]),
+    ],
+    strokeColor: s.color,
+    strokeWidth: w,
+    opacity: s.opacity,
+  );
+}

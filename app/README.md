@@ -9,7 +9,7 @@ It replaces the Tauri/Paper.js 1.x app.
 Pompedin's default shortcuts follow Moho Pro 14 wherever the two apps share
 a command, and strokes draw the way Moho's Freehand tool does:
 
-- **Tools:** G Select, F Freehand, E Eraser, P Paint Bucket, H Hide Edge,
+- **Tools:** G Select, F Freehand, E Eraser, P Paint Bucket, W Line Width, H Hide Edge,
   M Transform Layer, L Eyedropper, 4 Track Camera, 8 Rotate Workspace.
   Shift+Z returns to the previous tool. Hold a tool key while you use the
   canvas, or for 2 s, and the previous tool comes back when you release it.
@@ -19,7 +19,9 @@ a command, and strokes draw the way Moho's Freehand tool does:
   (past red, future green), ⇧⌘V safe zones. Esc deselects.
 - **Strokes:** every point carries its own line width. Pen pressure and
   Taper Start/End (Inspector › Brush) produce smooth variable-width
-  outlines that stay editable vector paths; ⌘⌥L resets the line width.
+  outlines that stay editable vector paths. The Line Width tool (W) drags
+  a point's width sideways, ⌥-click resets it; ⌘D randomizes and ⌘⌥L
+  resets the widths of the selected shapes.
   Strokes render on the GPU with round caps and joins, and the brush
   preview while you draw is the final outline.
 
@@ -62,6 +64,8 @@ On iPad:
 
 - The menu bar becomes the ☰ toolbar menu; hardware-keyboard shortcuts
   still work.
+- As on the Mac, one sidebar on the right holds the Inspector and the
+  Layers panel; the sidebar button hides both.
 - Fingers pinch, pan and twist the canvas; two-finger tap undoes,
   three-finger tap redoes. Once an Apple Pencil is used, fingers only
   navigate.

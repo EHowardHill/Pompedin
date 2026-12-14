@@ -48,6 +48,7 @@ class Keymap extends ChangeNotifier {
     ShortcutAction('tool-eraser', 'Eraser', 'Tools', 'e'),
     ShortcutAction('tool-fill', 'Paint Bucket', 'Tools', 'p'),
     ShortcutAction('tool-hide-edge', 'Hide Edge', 'Tools', 'h'),
+    ShortcutAction('tool-line-width', 'Line Width', 'Tools', 'w'),
     ShortcutAction('tool-translate', 'Transform Layer', 'Tools', 'm'),
     ShortcutAction('tool-rotate', 'Rotate Layer', 'Tools', null),
     ShortcutAction('tool-scale', 'Scale Layer', 'Tools', null),
@@ -74,6 +75,7 @@ class Keymap extends ChangeNotifier {
     ShortcutAction('toggle-onion', 'Onion Skins', 'Canvas', 'cmd+l'),
     ShortcutAction('toggle-safe-zone', 'Safe Zones', 'Canvas', 'cmd+shift+v'),
     ShortcutAction('reset-line-width', 'Reset Line Width', 'Canvas', 'cmd+alt+l'),
+    ShortcutAction('random-line-width', 'Random Line Width', 'Canvas', 'cmd+d'),
     ShortcutAction('sym-h', 'Horizontal Symmetry', 'Canvas', 'shift+h'),
     ShortcutAction('sym-v', 'Vertical Symmetry', 'Canvas', 'shift+v'),
   ];

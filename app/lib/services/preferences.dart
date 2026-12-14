@@ -16,6 +16,7 @@ class Preferences {
   static const _ws = 'pompedin.workspace';
   static const _keymap = 'pompedin.keymap';
   static const _panels = 'pompedin.panels';
+  static const _layersHeight = 'pompedin.layersHeight';
   static const _onboarded = 'pompedin.onboarded';
   static const _recent = 'pompedin.recent';
   static const _theme = 'pompedin.theme';
@@ -76,6 +77,11 @@ class Preferences {
     }
     return (right: 280, bottom: 210);
   }
+
+  /// Height of the Layers panel under the Inspector.
+  double get layersHeight => (_p.getDouble(_layersHeight) ?? 320).clamp(140, 1200);
+
+  Future<void> setLayersHeight(double h) => _p.setDouble(_layersHeight, h);
 
   Future<void> setPanels(double right, double bottom) =>
       _p.setString(_panels, jsonEncode({'right': right, 'bottom': bottom}));

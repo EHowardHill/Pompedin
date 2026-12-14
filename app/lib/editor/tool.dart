@@ -12,6 +12,7 @@ enum ToolId {
   eraser('eraser', 'Eraser', 'e'),
   fill('fill', 'Fill', 'p'),
   hideEdge('hide-edge', 'Hide Edge', 'h'),
+  lineWidth('line-width', 'Line Width', 'w'),
   translate('translate', 'Translate Layer', 'm'),
   rotate('rotate', 'Rotate Layer', ''),
   scale('scale', 'Scale Layer', ''),

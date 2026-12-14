@@ -26,6 +26,7 @@ import '../ui/dialogs/help_dialog.dart';
 import '../ui/dialogs/shortcuts_dialog.dart';
 import '../ui/inspector/inspector.dart';
 import '../ui/inspector/widgets.dart' show secondaryLabelColor;
+import '../services/platform/file_host.dart';
 import 'app_controller.dart';
 import 'keymap.dart';
 import 'tool_strip.dart';
@@ -385,6 +386,10 @@ class AppCommands {
     final dir = app.brushes.userFolder;
     if (dir == null) return;
     await Directory(dir).create(recursive: true);
+    if (app.files.documentBased) {
+      app.toasts.show('Add brush PNGs in Files › On My iPad › Pompedin › Brushes');
+      return;
+    }
     if (Platform.isMacOS) {
       await Process.run('open', [dir]);
     } else if (Platform.isWindows) {
@@ -470,23 +475,19 @@ class AppCommands {
     try {
       switch (r.kind) {
         case ExportKind.framePng:
-          final loc = await getSaveLocation(
-            suggestedName: 'frame_${doc.frame + 1}.png',
-            acceptedTypeGroups: const [
-              XTypeGroup(label: 'PNG', extensions: ['png']),
-            ],
-          );
+          final loc = await files.exportPath('frame_${doc.frame + 1}.png', _png);
           if (loc == null) return;
+          final path = _withExt(loc, 'png');
           await exporter.exportPng(
             project,
             doc.frame,
-            _withExt(loc.path, 'png'),
+            path,
             background: _bg,
             transparent: _transparent,
           );
-          app.toasts.show('Frame saved');
+          if (await files.deliver([path])) app.toasts.show('Frame saved');
         case ExportKind.pngSequence:
-          final dir = await getDirectoryPath(confirmButtonText: 'Export Here');
+          final dir = await files.exportDirectory();
           if (dir == null) return;
           final n = await _withProgress(
             'Exporting PNG sequence…',
@@ -501,20 +502,18 @@ class AppCommands {
               cancel: cancel,
             ),
           );
-          if (n != null) app.toasts.show('Sequence exported ($n frames)');
+          if (n != null && await files.deliver([dir])) {
+            app.toasts.show('Sequence exported ($n frames)');
+          }
         case ExportKind.gif:
-          final loc = await getSaveLocation(
-            suggestedName: '$base.gif',
-            acceptedTypeGroups: const [
-              XTypeGroup(label: 'GIF', extensions: ['gif']),
-            ],
-          );
+          final loc = await files.exportPath('$base.gif', _gif);
           if (loc == null) return;
+          final path = _withExt(loc, 'gif');
           final n = await _withProgress(
             'Exporting animated GIF…',
             (progress, cancel) => exporter.exportGif(
               project,
-              _withExt(loc.path, 'gif'),
+              path,
               range,
               r.scale,
               options: r.gif,
@@ -525,7 +524,7 @@ class AppCommands {
               cancel: cancel,
             ),
           );
-          if (n != null) app.toasts.show('GIF exported ($n frames)');
+          if (n != null && await files.deliver([path])) app.toasts.show('GIF exported ($n frames)');
         case ExportKind.spritesheet:
           final (fw, fh) = exportSize(project.width, project.height, r.scale);
           final layout = SpritesheetLayout(
@@ -542,18 +541,14 @@ class AppCommands {
             );
             return;
           }
-          final loc = await getSaveLocation(
-            suggestedName: layout.fileName,
-            acceptedTypeGroups: const [
-              XTypeGroup(label: 'PNG', extensions: ['png']),
-            ],
-          );
+          final loc = await files.exportPath(layout.fileName, _png);
           if (loc == null) return;
+          final path = _withExt(loc, 'png');
           final out = await _withProgress(
             'Exporting spritesheet…',
             (progress, cancel) => exporter.exportSpritesheet(
               project,
-              _withExt(loc.path, 'png'),
+              path,
               range,
               r.scale,
               options: r.sheet,
@@ -563,18 +558,13 @@ class AppCommands {
               cancel: cancel,
             ),
           );
-          if (out != null) {
+          if (out != null && await files.deliver([path])) {
             app.toasts.show('Spritesheet saved (${out.cols}×${out.rows}, ${out.count} frames)');
           }
         case ExportKind.mp4:
-          final loc = await getSaveLocation(
-            suggestedName: '$base.mp4',
-            acceptedTypeGroups: const [
-              XTypeGroup(label: 'MPEG-4 Video', extensions: ['mp4']),
-            ],
-          );
+          final loc = await files.exportPath('$base.mp4', _mp4);
           if (loc == null) return;
-          final path = _withExt(loc.path, 'mp4');
+          final path = _withExt(loc, 'mp4');
           final ok = await _withProgress('Exporting video…', (progress, cancel) async {
             await exporter.exportMp4(
               project,
@@ -588,7 +578,9 @@ class AppCommands {
             );
             return true;
           });
-          if (ok == true) app.toasts.show('Video exported — ${p.basename(path)}');
+          if (ok == true && await files.deliver([path])) {
+            app.toasts.show('Video exported — ${p.basename(path)}');
+          }
       }
     } on ExportCancelled {
       app.toasts.show('Export cancelled');
@@ -600,6 +592,24 @@ class AppCommands {
       _exporting = false;
     }
   }
+
+  FileHost get files => app.files;
+
+  static const _png = XTypeGroup(
+    label: 'PNG',
+    extensions: ['png'],
+    uniformTypeIdentifiers: ['public.png'],
+  );
+  static const _gif = XTypeGroup(
+    label: 'GIF',
+    extensions: ['gif'],
+    uniformTypeIdentifiers: ['com.compuserve.gif'],
+  );
+  static const _mp4 = XTypeGroup(
+    label: 'MPEG-4 Video',
+    extensions: ['mp4'],
+    uniformTypeIdentifiers: ['public.mpeg-4'],
+  );
 
   static String _withExt(String path, String ext) =>
       p.extension(path).toLowerCase() == '.$ext' ? path : '$path.$ext';
@@ -644,8 +654,13 @@ class _ProgressSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final typo = MacosTheme.of(context).typography;
+    // Size the sheet to its content (about 480×164) on any screen.
+    final size = MediaQuery.sizeOf(context);
     return MacosSheet(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 200, vertical: 220),
+      insetPadding: EdgeInsets.symmetric(
+        horizontal: ((size.width - 480) / 2).clamp(24, double.infinity),
+        vertical: ((size.height - 164) / 2).clamp(24, double.infinity),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: ValueListenableBuilder(

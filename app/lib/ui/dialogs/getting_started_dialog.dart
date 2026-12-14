@@ -6,7 +6,20 @@ import '../inspector/widgets.dart' show secondaryLabelColor;
 import 'package:flutter/cupertino.dart';
 import 'package:macos_ui/macos_ui.dart';
 
+import '../../app/touch.dart';
+
 import 'dialog_panel.dart';
+
+/// Steps for touch screens (iPad).
+const gettingStartedTouchSteps = [
+  'Pick the Brush and draw with Apple Pencil or your finger',
+  'Tap Duplicate Frame in the timeline, then draw on the copy',
+  'Tap ▶ to play your frames',
+  'Pinch to zoom, twist to rotate; tap with two fingers to undo, three to redo',
+  'Save from the ☰ menu — projects appear in Files › On My iPad › Pompedin',
+];
+
+List<String> get _steps => isTouchPlatform ? gettingStartedTouchSteps : gettingStartedSteps;
 
 const gettingStartedSteps = [
   'Pick the Brush (F) and draw on the canvas',
@@ -61,7 +74,7 @@ class _GettingStartedCard extends StatelessWidget {
             style: typo.body,
           ),
           const SizedBox(height: 12),
-          for (var i = 0; i < gettingStartedSteps.length; i++)
+          for (var i = 0; i < _steps.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
@@ -82,14 +95,17 @@ class _GettingStartedCard extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 10),
-                  Expanded(child: Text(gettingStartedSteps[i], style: typo.body)),
+                  Expanded(child: Text(_steps[i], style: typo.body)),
                 ],
               ),
             ),
           const SizedBox(height: 4),
           Text(
-            'Help › Pompedin Help re-opens this card, and Help › Keyboard Shortcuts lists and '
-            'remaps every shortcut.',
+            isTouchPlatform
+                ? '☰ › Help › Getting Started re-opens this card. With a keyboard attached, '
+                      'Help › Keyboard Shortcuts lists every shortcut.'
+                : 'Help › Pompedin Help re-opens this card, and Help › Keyboard Shortcuts lists and '
+                      'remaps every shortcut.',
             style: typo.caption1.copyWith(color: muted),
           ),
           const SizedBox(height: 16),

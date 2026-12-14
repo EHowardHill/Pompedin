@@ -227,4 +227,34 @@ void main() {
       expect(find.text('Welcome to Pompedin'), findsOneWidget);
     });
   });
+
+  group('askText', () {
+    testWidgets('focuses the field, trims, and ignores blank names', (tester) async {
+      final results = <String?>[];
+      await pumpOpener(tester, (c) async {
+        results.add(await askText(c, title: 'Save Project', initial: 'Untitled'));
+      });
+      final field = tester.widget<MacosTextField>(find.byKey(const Key('askText.field')));
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.selection.end, 'Untitled'.length, reason: 'name is selected');
+
+      await tester.enterText(find.byKey(const Key('askText.field')), '   ');
+      await tester.tap(find.byKey(const Key('askText.ok')));
+      await tester.pumpAndSettle();
+      expect(results, isEmpty, reason: 'a blank name does not close the panel');
+
+      await tester.enterText(find.byKey(const Key('askText.field')), '  Waves ');
+      await tester.tap(find.byKey(const Key('askText.ok')));
+      await tester.pumpAndSettle();
+      expect(results, ['Waves']);
+    });
+
+    testWidgets('cancel returns null', (tester) async {
+      final results = <String?>[];
+      await pumpOpener(tester, (c) async => results.add(await askText(c, title: 'Name')));
+      await tester.tap(find.byKey(const Key('askText.cancel')));
+      await tester.pumpAndSettle();
+      expect(results, [null]);
+    });
+  });
 }

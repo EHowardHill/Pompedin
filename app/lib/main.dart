@@ -10,9 +10,12 @@ import 'package:path_provider/path_provider.dart';
 import 'app/app_commands.dart';
 import 'app/app_controller.dart';
 import 'app/app_shell.dart';
+import 'app/touch.dart';
 import 'app/window_channel.dart';
 import 'render/assets.dart';
 import 'services/audio/audio_engine.dart';
+import 'services/platform/file_host.dart';
+import 'services/platform/native_media.dart';
 import 'services/preferences.dart';
 import 'services/project_store.dart';
 import 'tools/tools.dart';
@@ -25,7 +28,8 @@ Future<void> main() async {
   }
   final prefs = await Preferences.load();
   final support = await getApplicationSupportDirectory();
-  runApp(PompedinApp(prefs: prefs, supportDir: support.path));
+  final documents = Platform.isIOS ? (await getApplicationDocumentsDirectory()).path : null;
+  runApp(PompedinApp(prefs: prefs, supportDir: support.path, documentsDir: documents));
 }
 
 /// Root widget: builds the controller and hosts the native-themed app.
@@ -34,12 +38,17 @@ class PompedinApp extends StatefulWidget {
     super.key,
     required this.prefs,
     required this.supportDir,
+    this.documentsDir,
     this.withAudio = true,
     this.attachWindow = true,
   });
 
   final Preferences prefs;
   final String supportDir;
+
+  /// The app's Documents folder on iPad (projects and brushes live there,
+  /// visible in the Files app); null on the desktop.
+  final String? documentsDir;
   final bool withAudio;
   final bool attachWindow;
 
@@ -47,7 +56,9 @@ class PompedinApp extends StatefulWidget {
   State<PompedinApp> createState() => PompedinAppState();
 }
 
-class PompedinAppState extends State<PompedinApp> implements AppPrompts {
+class PompedinAppState extends State<PompedinApp>
+    with WidgetsBindingObserver
+    implements AppPrompts {
   final _navKey = GlobalKey<NavigatorState>();
   late final AppController controller;
   late final AppCommands commands;
@@ -56,15 +67,20 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     window = WindowChannel();
+    final docs = widget.documentsDir;
     controller = AppController(
       prefs: widget.prefs,
       store: ProjectStore(widget.supportDir),
       prompts: this,
       tools: buildTools,
       audio: widget.withAudio ? DesktopAudioEngine() : null,
-      brushes: BrushLibrary(userFolder: p.join(widget.supportDir, 'brushes')),
+      brushes: BrushLibrary(
+        userFolder: docs != null ? p.join(docs, 'Brushes') : p.join(widget.supportDir, 'brushes'),
+      ),
       window: window,
+      files: FileHost.forPlatform(documentsDir: docs),
     );
     commands = AppCommands(controller, _navKey);
     window
@@ -75,7 +91,7 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
   }
 
   Future<void> _start() async {
-    if (widget.attachWindow) await window.attach();
+    if (widget.attachWindow && Platform.isMacOS) await window.attach();
     await controller.start();
     if (!widget.prefs.onboarded && mounted) await commands.gettingStarted();
   }
@@ -102,7 +118,27 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // iPad apps can be terminated without warning once in the background.
+    if (state == AppLifecycleState.paused) unawaited(controller.backgroundSave());
+  }
+
   BuildContext get _ctx => _navKey.currentContext!;
+
+  @override
+  Future<String?> askText(
+    String title, {
+    String? message,
+    String initial = '',
+    String confirmLabel = 'OK',
+  }) => dialogs.askText(
+    _ctx,
+    title: title,
+    message: message,
+    initial: initial,
+    confirmLabel: confirmLabel,
+  );
 
   @override
   Future<UnsavedAnswer> askUnsaved({required bool untitled}) async {
@@ -144,6 +180,7 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     commands.dispose();
     controller.dispose();
     super.dispose();
@@ -153,19 +190,23 @@ class PompedinAppState extends State<PompedinApp> implements AppPrompts {
   Widget build(BuildContext context) {
     return ValueListenableBuilder<String>(
       valueListenable: commands.themeMode,
-      builder: (context, mode, _) => MacosApp(
-        title: 'Pompedin',
-        navigatorKey: _navKey,
-        debugShowCheckedModeBanner: false,
-        theme: MacosThemeData.light(),
-        darkTheme: MacosThemeData.dark(),
-        themeMode: switch (mode) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system,
-        },
-        home: AppShell(controller: controller, commands: commands),
-      ),
+      builder: (context, mode, _) {
+        unawaited(NativeMedia.platform?.setAppearance(mode));
+        return MacosApp(
+          title: 'Pompedin',
+          navigatorKey: _navKey,
+          debugShowCheckedModeBanner: false,
+          theme: MacosThemeData.light(),
+          darkTheme: MacosThemeData.dark(),
+          themeMode: switch (mode) {
+            'light' => ThemeMode.light,
+            'dark' => ThemeMode.dark,
+            _ => ThemeMode.system,
+          },
+          builder: (context, child) => TouchScale(child: child!),
+          home: AppShell(controller: controller, commands: commands),
+        );
+      },
     );
   }
 }

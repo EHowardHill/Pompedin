@@ -65,6 +65,15 @@ class ViewTransform {
 
   ViewTransform rotateBy(double degrees) => copyWith(rotation: rotation + degrees);
 
+  /// Two-finger navigation: scales by [scale] and rotates by [degrees], then
+  /// moves the stage point that was under [from] to [to] (screen space).
+  ViewTransform pinch(Offset from, Offset to, double scale, double degrees) {
+    final anchor = toStage(from);
+    final next = copyWith(zoom: zoom * scale, rotation: rotation + degrees);
+    final drift = next.toStage(to) - anchor;
+    return next.copyWith(center: next.center - drift);
+  }
+
   /// Fits a [w]×[h] canvas with a 40 px margin, unrotated.
   ViewTransform fit(int w, int h) {
     final z = math.min((viewport.width - 80) / w, (viewport.height - 80) / h);

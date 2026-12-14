@@ -98,6 +98,7 @@ class AlertPanel extends StatelessWidget {
     required this.title,
     this.message,
     required this.buttons,
+    this.content,
     this.vertical = false,
     this.onEscape,
     this.onEnter,
@@ -106,6 +107,9 @@ class AlertPanel extends StatelessWidget {
   final String title;
   final String? message;
   final List<Widget> buttons;
+
+  /// Extra widget (e.g. a text field) between the message and the buttons.
+  final Widget? content;
   final bool vertical;
   final VoidCallback? onEscape;
   final VoidCallback? onEnter;
@@ -132,6 +136,7 @@ class AlertPanel extends StatelessWidget {
             const SizedBox(height: 8),
             Text(message!, textAlign: TextAlign.center, style: typo.subheadline),
           ],
+          if (content != null) ...[const SizedBox(height: 14), content!],
           const SizedBox(height: 18),
           if (stacked)
             for (var i = 0; i < buttons.length; i++) ...[
@@ -150,5 +155,69 @@ class AlertPanel extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Asks for a line of text (e.g. a file name). Resolves null on Cancel/Esc.
+Future<String?> askText(
+  BuildContext context, {
+  required String title,
+  String? message,
+  String initial = '',
+  String confirmLabel = 'OK',
+}) async {
+  final field = TextEditingController(text: initial);
+  final focus = FocusNode(debugLabel: 'askText');
+  var focused = false;
+  try {
+    return await showPanel<String>(
+      context,
+      builder: (ctx) {
+        void submit() {
+          final v = field.text.trim();
+          if (v.isNotEmpty) Navigator.of(ctx).pop(v);
+        }
+
+        // Focus once the panel is on screen rather than with `autofocus`:
+        // on iOS an autofocused field inside the alert never gets the
+        // keyboard and swallows taps.
+        if (!focused) {
+          focused = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            focus.requestFocus();
+            field.selection = TextSelection(baseOffset: 0, extentOffset: field.text.length);
+          });
+        }
+        return AlertPanel(
+          title: title,
+          message: message,
+          onEscape: () => Navigator.of(ctx).pop(),
+          content: MacosTextField(
+            key: const Key('askText.field'),
+            controller: field,
+            focusNode: focus,
+            onSubmitted: (_) => submit(),
+          ),
+          buttons: [
+            PushButton(
+              key: const Key('askText.cancel'),
+              controlSize: ControlSize.large,
+              secondary: true,
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            PushButton(
+              key: const Key('askText.ok'),
+              controlSize: ControlSize.large,
+              onPressed: submit,
+              child: Text(confirmLabel),
+            ),
+          ],
+        );
+      },
+    );
+  } finally {
+    field.dispose();
+    focus.dispose();
   }
 }

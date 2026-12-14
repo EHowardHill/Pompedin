@@ -12,6 +12,8 @@ import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show PlatformException;
+
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as pth;
 
@@ -19,6 +21,7 @@ import '../../core/model/project.dart';
 import '../../core/util/color.dart';
 import '../../render/scene.dart';
 import 'export_options.dart';
+import '../platform/native_media.dart';
 import 'ffmpeg.dart';
 import 'gif_encoder.dart';
 
@@ -29,10 +32,15 @@ export 'ffmpeg.dart' show CancelToken, ExportCancelled, ExportException, FfmpegL
 typedef FrameProgress = void Function(int done, int total);
 
 class Exporter {
-  Exporter(this.renderer, {FfmpegLocator? ffmpeg}) : ffmpeg = ffmpeg ?? FfmpegLocator.shared;
+  Exporter(this.renderer, {FfmpegLocator? ffmpeg, NativeMedia? native})
+    : ffmpeg = ffmpeg ?? FfmpegLocator.shared,
+      native = native ?? NativeMedia.platform;
 
   final SceneRenderer renderer;
   final FfmpegLocator ffmpeg;
+
+  /// AVFoundation encoder (iOS); MP4 export uses it instead of FFmpeg.
+  final NativeMedia? native;
 
   /// Background used for sequence/GIF/spritesheet/MP4 frames: the canvas
   /// colour, or white when the canvas is transparent (always opaque).
@@ -289,6 +297,22 @@ class Exporter {
     final bg = opaqueBackground(background, transparent);
     progress?.call(0, 'Preparing export...');
 
+    final media = native;
+    if (media != null) {
+      return _exportMp4Native(
+        media,
+        p,
+        outputPath,
+        r,
+        fw,
+        fh,
+        bg,
+        audioVolume ?? p.audioVolume,
+        progress,
+        cancel,
+      );
+    }
+
     final exe = await ffmpeg.locate();
     if (exe == null) throw ExportException(FfmpegLocator.notFoundMessage);
     final available = await ffmpeg.encoders(exe);
@@ -385,6 +409,79 @@ class Exporter {
         try {
           final out = File(outputPath);
           if (await out.exists()) await out.delete();
+        } catch (_) {}
+      }
+      try {
+        await tmp?.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _exportMp4Native(
+    NativeMedia media,
+    Project p,
+    String outputPath,
+    ExportRange r,
+    int fw,
+    int fh,
+    Rgba bg,
+    double volume,
+    void Function(double progress, String status)? progress,
+    CancelToken? cancel,
+  ) async {
+    Directory? tmp;
+    var started = false;
+    var success = false;
+    try {
+      String? audioPath;
+      final audio = p.audio;
+      if (audio != null && audio.bytes.isNotEmpty) {
+        tmp = await Directory.systemTemp.createTemp('pompedin_mp4_');
+        audioPath = pth.join(tmp.path, 'track.${audioExtension(audio.name, audio.mime)}');
+        await File(audioPath).writeAsBytes(audio.bytes, flush: true);
+      }
+      final fps = p.fps < 1 ? 1 : p.fps;
+      try {
+        await media.mp4Start(
+          path: outputPath,
+          width: fw,
+          height: fh,
+          fps: fps,
+          bitrate: videoBitrateKbps(fw, fh, fps) * 1000,
+          duration: r.count / fps,
+          audioPath: audioPath,
+          volume: volume.clamp(0.0, 1.0),
+        );
+      } on PlatformException catch (e) {
+        throw ExportException('Couldn’t start the video encoder: ${e.message}');
+      }
+      started = true;
+      var i = 0;
+      for (final f in r.frames) {
+        cancel?.check();
+        final px = await renderRgba(p, f, width: fw, height: fh, background: bg);
+        try {
+          await media.mp4Frame(px);
+        } on PlatformException catch (e) {
+          throw ExportException('Video encoding failed: ${e.message}');
+        }
+        i++;
+        progress?.call(i / r.count * 0.95, 'Rendering frame $i of ${r.count}');
+      }
+      cancel?.check();
+      progress?.call(0.95, 'Finishing video file...');
+      try {
+        await media.mp4Finish();
+      } on PlatformException catch (e) {
+        throw ExportException('Couldn’t finish the video file: ${e.message}');
+      }
+      started = false;
+      success = true;
+      progress?.call(1, 'Done');
+    } finally {
+      if (started && !success) {
+        try {
+          await media.mp4Cancel();
         } catch (_) {}
       }
       try {

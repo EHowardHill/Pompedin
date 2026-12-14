@@ -123,6 +123,10 @@ class Editor extends ChangeNotifier {
 
   void _onDoc() => notifyListeners();
 
+  /// Called when the soundtrack finishes loading in the background, so
+  /// the timeline picks up its waveform and duration.
+  void audioLoaded() => notifyListeners();
+
   void setTool(ToolId t) {
     if (t == _tool) return;
     activeTool?.cancel();

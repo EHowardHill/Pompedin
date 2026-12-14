@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:pompedin/core/geometry/bezier.dart';
@@ -15,6 +16,7 @@ import 'package:pompedin/core/util/color.dart';
 import 'package:pompedin/render/assets.dart';
 import 'package:pompedin/render/scene.dart';
 import 'package:pompedin/services/export/exporter.dart';
+import 'package:pompedin/services/platform/native_media.dart';
 
 /// 40×30 project: a red filled square at (10,10)-(20,20) on frame 0, moved
 /// to (20,10)-(30,20) on frame 2.
@@ -302,5 +304,64 @@ void main() {
   test('opaque background', () {
     expect(Exporter.opaqueBackground(const Rgba(0, 0, 1, 0.5), false), const Rgba(0, 0, 1));
     expect(Exporter.opaqueBackground(const Rgba(0, 0, 1), true), Rgba.white);
+  });
+
+  group('MP4 through the iPad media channel', () {
+    const channel = MethodChannel('pompedin/media');
+    final calls = <MethodCall>[];
+    String? failOn;
+    setUp(() {
+      calls.clear();
+      failOn = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        (call) async {
+          calls.add(call);
+          if (call.method == failOn) throw PlatformException(code: 'x', message: 'disk full');
+          return null;
+        },
+      );
+    });
+    tearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+
+    testWidgets('streams frames and passes the soundtrack', (tester) async {
+      await tester.runAsync(() async {
+        final e = Exporter(exporter.renderer, native: const NativeMedia());
+        final p = testProject(
+          audio: Asset(id: 'a', bytes: sineWav(seconds: 1), name: 'tone.wav'),
+        );
+        await e.exportMp4(p, '${dir.path}/out.mp4', background: Rgba.white, audioVolume: 2);
+        final names = calls.map((c) => c.method).toList();
+        expect(names.first, 'mp4Start');
+        expect(names.last, 'mp4Finish');
+        expect(names.where((n) => n == 'mp4Frame').length, p.length);
+        final start = calls.first.arguments as Map;
+        expect(start['path'], '${dir.path}/out.mp4');
+        expect(start['fps'], p.fps);
+        expect(start['duration'], closeTo(p.length / p.fps, 1e-9));
+        expect(start['volume'], 1.0, reason: 'clamped');
+        expect(start['audioPath'] as String, endsWith('.wav'));
+        expect(File(start['audioPath'] as String).existsSync(), isFalse, reason: 'temp removed');
+        final rgba = (calls[1].arguments as Map)['rgba'] as Uint8List;
+        expect(rgba.length, start['width'] * start['height'] * 4);
+      });
+    });
+
+    testWidgets('a failing frame cancels the writer with a clear error', (tester) async {
+      await tester.runAsync(() async {
+        failOn = 'mp4Frame';
+        final e = Exporter(exporter.renderer, native: const NativeMedia());
+        await expectLater(
+          e.exportMp4(testProject(), '${dir.path}/out.mp4', background: Rgba.white),
+          throwsA(
+            isA<ExportException>().having((x) => x.message, 'message', contains('disk full')),
+          ),
+        );
+        expect(calls.last.method, 'mp4Cancel');
+      });
+    });
   });
 }

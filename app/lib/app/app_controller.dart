@@ -15,6 +15,7 @@ import '../editor/editor.dart';
 import '../render/assets.dart';
 import '../render/scene.dart';
 import '../services/preferences.dart';
+import '../services/platform/file_host.dart';
 import '../services/project_store.dart';
 import 'keymap.dart';
 import 'toast.dart';
@@ -28,6 +29,9 @@ abstract class AppPrompts {
   Future<UnsavedAnswer> askUnsaved({required bool untitled});
   Future<bool> confirm(String title, String message, {String confirmLabel, bool destructive});
   Future<void> showError(String title, String message);
+
+  /// Asks for a line of text (e.g. a project name); null if cancelled.
+  Future<String?> askText(String title, {String? message, String initial, String confirmLabel});
 }
 
 /// Owns the document, editor, renderer and everything around file I/O:
@@ -41,7 +45,9 @@ class AppController extends ChangeNotifier {
     AudioEngine? audio,
     BrushLibrary? brushes,
     this.window,
+    FileHost? files,
   }) : brushes = brushes ?? BrushLibrary(),
+       files = files ?? const DesktopFileHost(),
        keymap = Keymap(prefs.keymap) {
     images = ImageStore();
     renderer = SceneRenderer(brushes: this.brushes, images: images);
@@ -57,6 +63,9 @@ class AppController extends ChangeNotifier {
   final ProjectStore store;
   final AppPrompts prompts;
   final WindowChannel? window;
+
+  /// Save panels (desktop) or the app's Documents folder + share sheet (iPad).
+  final FileHost files;
   final BrushLibrary brushes;
   final Keymap keymap;
   final toasts = ToastController();
@@ -74,7 +83,11 @@ class AppController extends ChangeNotifier {
 
   static const autosaveInterval = Duration(seconds: 60);
   static final projectTypes = [
-    const XTypeGroup(label: 'Pompedin Project', extensions: ['pompedin', 'json']),
+    const XTypeGroup(
+      label: 'Pompedin Project',
+      extensions: ['pompedin', 'json'],
+      uniformTypeIdentifiers: ['com.cinemint.pompedin.project', 'public.json'],
+    ),
   ];
 
   String get title {
@@ -90,7 +103,14 @@ class AppController extends ChangeNotifier {
     }
     if (!identical(project.audio, _loadedAudio)) {
       _loadedAudio = project.audio;
-      unawaited(editor.audio?.load(project.audio));
+      final audio = editor.audio;
+      if (audio != null) {
+        unawaited(
+          audio.load(project.audio).then((_) {
+            if (identical(doc.project.audio, project.audio)) editor.audioLoaded();
+          }),
+        );
+      }
     }
     if (editor.audio != null) editor.audio!.volume = project.audioVolume;
     if (_lastTitle != doc.filePath || _lastDirty != doc.dirty) {
@@ -106,7 +126,22 @@ class AppController extends ChangeNotifier {
     unawaited(brushes.load().then((_) => renderer.brushesChanged()));
     final pending = await window?.pendingOpenFiles() ?? const [];
     final recovered = await store.recoverable();
-    if (recovered != null &&
+    if (files.documentBased && pending.isEmpty) {
+      // iPad apps are killed while suspended, so there is no "clean exit":
+      // pick up where the user left off without asking.
+      if (recovered != null) {
+        _load(recovered, store.recoverableOrigin(), dirty: true);
+      } else {
+        final host = files;
+        final recent = prefs.recentFiles.firstOrNull;
+        final last = recent == null
+            ? null
+            : host is MobileFileHost
+            ? host.relocate(recent)
+            : recent;
+        if (last != null && File(last).existsSync()) await openPath(last, confirmed: true);
+      }
+    } else if (recovered != null &&
         await prompts.confirm(
           'Recover unsaved work?',
           'Pompedin didn’t shut down cleanly last time. Do you want to restore the '
@@ -122,10 +157,28 @@ class AppController extends ChangeNotifier {
     _autosave = Timer.periodic(autosaveInterval, (_) => autosaveNow());
   }
 
+  /// The app is going to the background (iPad): save a named document in
+  /// place, as iPad apps do, and autosave an untitled one for recovery.
+  Future<void> backgroundSave() async {
+    if (!doc.dirty) return;
+    final path = doc.filePath;
+    if (files.documentBased && path != null && path.endsWith('.${ProjectStore.extension}')) {
+      try {
+        await store.save(doc.project, path);
+        doc.markSaved(path);
+        await store.clearAutosave();
+        return;
+      } on Object catch (e) {
+        debugPrint('background save failed: $e');
+      }
+    }
+    await autosaveNow();
+  }
+
   Future<void> autosaveNow() async {
     if (!doc.dirty) return;
     try {
-      await store.autosave(doc.project);
+      await store.autosave(doc.project, origin: doc.filePath);
     } on Object catch (e) {
       debugPrint('autosave failed: $e');
     }
@@ -164,11 +217,14 @@ class AppController extends ChangeNotifier {
     if (!await _confirmDiscard()) return;
     final f = await openFile(acceptedTypeGroups: projectTypes);
     if (f == null) return;
-    await openPath(f.path, confirmed: true);
+    final host = files;
+    await openPath(host is MobileFileHost ? host.adopt(f.path) : f.path, confirmed: true);
   }
 
   Future<void> openPath(String path, {bool confirmed = false}) async {
     if (!confirmed && !await _confirmDiscard()) return;
+    final host = files;
+    if (host is MobileFileHost) path = host.relocate(path) ?? path;
     try {
       final r = await store.open(path);
       if (r.fromBackup != null) {
@@ -201,6 +257,28 @@ class AppController extends ChangeNotifier {
   }
 
   Future<bool> saveAs() async {
+    final host = files;
+    if (host is MobileFileHost) {
+      final name = await prompts.askText(
+        doc.filePath == null ? 'Save Project' : 'Save a Copy',
+        message: 'Projects are saved in Files › On My iPad › Pompedin.',
+        initial: doc.filePath == null ? 'Untitled' : title,
+        confirmLabel: 'Save',
+      );
+      if (name == null) return false;
+      final path = host.projectPath(name, ProjectStore.extension);
+      if (path != doc.filePath &&
+          File(path).existsSync() &&
+          !await prompts.confirm(
+            '“${p.basename(path)}” already exists',
+            'Do you want to replace it?',
+            confirmLabel: 'Replace',
+            destructive: true,
+          )) {
+        return false;
+      }
+      return _saveTo(path);
+    }
     final suggested = '${doc.filePath == null ? 'Untitled' : title}.${ProjectStore.extension}';
     final loc = await getSaveLocation(
       acceptedTypeGroups: [
@@ -244,7 +322,11 @@ class AppController extends ChangeNotifier {
   // ───────────────────────────── import ─────────────────────────────
 
   static const imageTypes = [
-    XTypeGroup(label: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp']),
+    XTypeGroup(
+      label: 'Images',
+      extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'],
+      uniformTypeIdentifiers: ['public.image'],
+    ),
   ];
 
   /// Imports an image as a new image layer above the active one.
@@ -289,7 +371,11 @@ class AppController extends ChangeNotifier {
   }
 
   static const audioTypes = [
-    XTypeGroup(label: 'Audio', extensions: ['wav', 'mp3', 'ogg', 'm4a', 'aac', 'flac']),
+    XTypeGroup(
+      label: 'Audio',
+      extensions: ['wav', 'mp3', 'ogg', 'm4a', 'aac', 'flac'],
+      uniformTypeIdentifiers: ['public.audio'],
+    ),
   ];
 
   Future<void> loadAudio() async {

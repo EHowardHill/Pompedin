@@ -83,8 +83,27 @@ class ProjectStore {
     return project;
   }
 
-  Future<void> autosave(Project project) =>
-      writeAtomic(autosavePath, ProjectFormat.encode(project));
+  /// Writes the crash-recovery copy. [origin] is the project file it
+  /// belongs to, if saved, so recovery can keep the document's name.
+  Future<void> autosave(Project project, {String? origin}) async {
+    await writeAtomic(autosavePath, ProjectFormat.encode(project));
+    final o = File(_originPath);
+    if (origin != null) {
+      await o.writeAsString(origin, flush: true);
+    } else if (o.existsSync()) {
+      await o.delete();
+    }
+  }
+
+  String get _originPath => '$autosavePath.origin';
+
+  /// The project file the autosave belongs to, if it was saved and exists.
+  String? recoverableOrigin() {
+    final o = File(_originPath);
+    if (!o.existsSync()) return null;
+    final path = o.readAsStringSync().trim();
+    return path.isNotEmpty && File(path).existsSync() ? path : null;
+  }
 
   /// The autosave left by a session that didn't exit cleanly, if any.
   Future<Project?> recoverable() async {
@@ -101,7 +120,7 @@ class ProjectStore {
 
   /// Called on clean exit / after recovery is declined.
   Future<void> clearAutosave() async {
-    for (final path in [autosavePath, ...backupPaths(autosavePath)]) {
+    for (final path in [autosavePath, _originPath, ...backupPaths(autosavePath)]) {
       final f = File(path);
       if (f.existsSync()) await f.delete();
     }

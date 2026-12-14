@@ -1,7 +1,7 @@
 # Pompedin
 
 Frame-by-frame vector animation. Built with Flutter, with a native look on
-each platform; macOS is the supported target today.
+each platform; macOS and iPad are the supported targets today.
 
 ![Pompedin](marketing/banner.png)
 
@@ -12,6 +12,7 @@ cd app
 flutter pub get
 flutter run -d macos             # run
 flutter build macos --release    # build Pompedin.app
+flutter run -d "iPad Pro 13-inch (M5)"   # run on an iPad simulator
 flutter test                     # tests
 ```
 
@@ -23,4 +24,5 @@ branch), and 1.x `.json` projects open directly in 2.0.
 
 BSD 3-Clause — see [LICENSE](LICENSE). The macOS build bundles an LGPL build
 of FFmpeg (VideoToolbox encoding) as a separate executable; see
-[app/macos/ffmpeg/LICENSING.md](app/macos/ffmpeg/LICENSING.md).
+[app/macos/ffmpeg/LICENSING.md](app/macos/ffmpeg/LICENSING.md). The iPad
+build uses no FFmpeg: it encodes and decodes with AVFoundation.

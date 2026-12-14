@@ -14,6 +14,8 @@ import 'app_controller.dart';
 import 'app_menus.dart';
 import 'split.dart';
 import 'toast.dart';
+import 'touch.dart';
+import 'touch_menu.dart';
 import 'tool_strip.dart';
 
 /// The main window: layers sidebar, canvas + tool strip, timeline, and the
@@ -59,6 +61,11 @@ class _AppShellState extends State<AppShell> {
     final editor = app.editor;
     final panels = app.prefs.panels;
     final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
+    // iPad has no window vibrancy: paint the panels in system colours.
+    final touch = isTouchPlatform;
+    final panel = touch
+        ? BoxDecoration(color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFF2F2F7))
+        : null;
     return AppMenus(
       commands: cmd,
       child: Focus(
@@ -67,6 +74,8 @@ class _AppShellState extends State<AppShell> {
         onKeyEvent: _onKey,
         child: MacosWindow(
           sidebar: Sidebar(
+            decoration: panel,
+            shownByDefault: !touch || MediaQuery.sizeOf(context).width > 1000,
             minWidth: 210,
             startWidth: 230,
             maxWidth: 360,
@@ -77,6 +86,7 @@ class _AppShellState extends State<AppShell> {
             ),
           ),
           endSidebar: Sidebar(
+            decoration: panel,
             minWidth: 250,
             startWidth: panels.right,
             maxWidth: 420,
@@ -100,7 +110,13 @@ class _AppShellState extends State<AppShell> {
                     child: Stack(
                       children: [
                         Positioned.fill(
-                          child: CanvasView(editor: editor, renderer: app.renderer, dark: dark),
+                          child: CanvasView(
+                            editor: editor,
+                            renderer: app.renderer,
+                            dark: dark,
+                            onUndo: cmd.undo,
+                            onRedo: cmd.redo,
+                          ),
                         ),
                         Positioned(
                           left: 10,
@@ -124,7 +140,29 @@ class _AppShellState extends State<AppShell> {
 
   ToolBar _toolbar(BuildContext context) {
     final editor = app.editor;
+    final touch = isTouchPlatform;
+    final dark = MacosTheme.brightnessOf(context) == Brightness.dark;
     return ToolBar(
+      decoration: touch
+          ? BoxDecoration(color: dark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF))
+          : null,
+      leading: touch
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TouchMenuButton(
+                  menus: () => AppMenus(commands: cmd, child: const SizedBox()).menus(),
+                ),
+                MacosIconButton(
+                  key: const Key('toolbar.layers'),
+                  semanticLabel: 'Show/Hide Layers',
+                  icon: const MacosIcon(CupertinoIcons.sidebar_left, size: 20),
+                  boxConstraints: const BoxConstraints(minWidth: 36, minHeight: 32),
+                  onPressed: () => MacosWindowScope.of(context).toggleSidebar(),
+                ),
+              ],
+            )
+          : null,
       title: ListenableBuilder(
         listenable: app,
         builder: (context, _) => Text(
@@ -132,7 +170,7 @@ class _AppShellState extends State<AppShell> {
           overflow: TextOverflow.ellipsis,
         ),
       ),
-      titleWidth: 260,
+      titleWidth: isTouchPlatform ? 180 : 260,
       actions: [
         ToolBarIconButton(
           label: 'Undo',
@@ -185,13 +223,16 @@ class _AppShellState extends State<AppShell> {
           tooltipMessage: 'Toggle Onion Skins (⌘L)',
           onPressed: cmd.toggleOnion,
         ),
-        ToolBarIconButton(
-          label: 'Fit to Screen',
-          icon: const MacosIcon(CupertinoIcons.viewfinder),
-          showLabel: false,
-          tooltipMessage: 'Fit to Screen (⇧Home)',
-          onPressed: editor.fitToScreen,
-        ),
+        // On iPad, pinching and the zoom badge cover this; keep room for
+        // Export and the Inspector toggle.
+        if (!isTouchPlatform)
+          ToolBarIconButton(
+            label: 'Fit to Screen',
+            icon: const MacosIcon(CupertinoIcons.viewfinder),
+            showLabel: false,
+            tooltipMessage: 'Fit to Screen (⇧Home)',
+            onPressed: editor.fitToScreen,
+          ),
         ToolBarIconButton(
           label: 'Export',
           icon: const MacosIcon(CupertinoIcons.square_arrow_up),

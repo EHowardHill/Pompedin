@@ -15,15 +15,27 @@ import '../../editor/tool.dart';
 import '../../editor/view_transform.dart';
 import '../../render/scene.dart';
 import '../../render/shape_painter.dart';
+import 'multi_touch.dart';
 
 /// The drawing surface: renders the scene under the editor view and routes
 /// pointer input to the active tool or to view navigation.
 class CanvasView extends StatefulWidget {
-  const CanvasView({super.key, required this.editor, required this.renderer, this.dark = false});
+  const CanvasView({
+    super.key,
+    required this.editor,
+    required this.renderer,
+    this.dark = false,
+    this.onUndo,
+    this.onRedo,
+  });
 
   final Editor editor;
   final SceneRenderer renderer;
   final bool dark;
+
+  /// Two- and three-finger taps (touch screens).
+  final VoidCallback? onUndo;
+  final VoidCallback? onRedo;
 
   @override
   State<CanvasView> createState() => _CanvasViewState();
@@ -43,6 +55,14 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
   Offset _lastDownPos = Offset.zero;
   int _clicks = 1;
   MouseCursor _cursor = SystemMouseCursors.basic;
+
+  /// Finger navigation; once an Apple Pencil has drawn, single fingers
+  /// navigate too (palm rejection), as in iPad drawing apps.
+  final _touch = MultiTouch();
+  bool _pencilSeen = false;
+  bool _toolIsTouch = false;
+
+  static bool _isTouch(PointerEvent e) => e.kind == PointerDeviceKind.touch;
 
   Editor get editor => widget.editor;
 
@@ -143,7 +163,32 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
     return Rgba(b[0] / 255, b[1] / 255, b[2] / 255);
   }
 
+  /// Routes a finger to navigation; true if it was consumed.
+  bool _touchDown(PointerDownEvent e) {
+    _touch.add(e.pointer, e.localPosition);
+    if (_touch.active) return true;
+    if (_touch.count >= 2) {
+      // A second finger turns a finger stroke into navigation.
+      if (_toolPointer != null && _toolIsTouch) {
+        editor.activeTool?.cancel();
+        _toolPointer = null;
+        editor.repaintOverlay();
+      }
+      _touch.begin(DateTime.now());
+      return true;
+    }
+    if (_pencilSeen && editor.eyedropper == null) {
+      _touch.begin(DateTime.now());
+      return true;
+    }
+    return false;
+  }
+
   void _onDown(PointerDownEvent e) {
+    if (e.kind == PointerDeviceKind.stylus || e.kind == PointerDeviceKind.invertedStylus) {
+      _pencilSeen = true;
+    }
+    if (_isTouch(e) && _touchDown(e)) return;
     final pick = editor.eyedropper;
     if (pick != null) {
       editor.cancelEyedropper();
@@ -171,11 +216,20 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
     _lastDown = now;
     _lastDownPos = e.localPosition;
     _toolPointer = e.pointer;
+    _toolIsTouch = _isTouch(e);
     editor.activeTool?.onDown(_ptr(e, clicks: _clicks));
     editor.repaintOverlay();
   }
 
   void _onMove(PointerMoveEvent e) {
+    if (_isTouch(e)) {
+      if (_touch.active) {
+        final v = _touch.move(e.pointer, e.localPosition, editor.view);
+        if (v != null) editor.view = v;
+        return;
+      }
+      _touch.update(e.pointer, e.localPosition);
+    }
     editor.hoverStage = editor.view.toStage(e.localPosition);
     if (_nav != _Nav.none) {
       _navigate(e.localPosition);
@@ -218,6 +272,21 @@ class _CanvasViewState extends State<CanvasView> with SingleTickerProviderStateM
   }
 
   void _onUp(PointerEvent e) {
+    if (_isTouch(e)) {
+      final navigating = _touch.active;
+      final tap = _touch.remove(e.pointer, DateTime.now());
+      if (navigating) {
+        switch (tap) {
+          case TouchTap.undo:
+            widget.onUndo?.call();
+          case TouchTap.redo:
+            widget.onRedo?.call();
+          case TouchTap.none:
+            break;
+        }
+        return;
+      }
+    }
     if (_nav != _Nav.none) {
       _nav = _Nav.none;
       return;

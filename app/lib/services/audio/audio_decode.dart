@@ -12,6 +12,7 @@ import 'dart:typed_data';
 import 'package:path/path.dart' as pth;
 
 import '../export/ffmpeg.dart';
+import '../platform/native_media.dart';
 
 /// Mono (channel 0 or mixdown) samples in -1..1.
 class DecodedAudio {
@@ -152,6 +153,7 @@ Future<DecodedAudio?> decodeAudio(
   String name = '',
   String mime = '',
   FfmpegLocator? ffmpeg,
+  NativeMedia? native,
 }) async {
   if (WavDecoder.looksLikeWav(bytes)) {
     try {
@@ -165,6 +167,8 @@ Future<DecodedAudio?> decodeAudio(
       // Fall through to ffmpeg (e.g. ADPCM/µ-law WAVs).
     }
   }
+  final media = native ?? NativeMedia.platform;
+  if (media != null) return _decodeNative(media, bytes, name, mime);
   final exe = await (ffmpeg ?? FfmpegLocator.shared).locate();
   if (exe == null) return null;
   Directory? tmp;
@@ -173,6 +177,28 @@ Future<DecodedAudio?> decodeAudio(
     final path = pth.join(tmp.path, 'in.${audioExtension(name, mime)}');
     await File(path).writeAsBytes(bytes, flush: true);
     return await decodeWithFfmpeg(exe, path);
+  } catch (_) {
+    return null;
+  } finally {
+    try {
+      await tmp?.delete(recursive: true);
+    } catch (_) {}
+  }
+}
+
+Future<DecodedAudio?> _decodeNative(
+  NativeMedia media,
+  Uint8List bytes,
+  String name,
+  String mime,
+) async {
+  Directory? tmp;
+  try {
+    tmp = await Directory.systemTemp.createTemp('pompedin_audio_');
+    final path = pth.join(tmp.path, 'in.${audioExtension(name, mime)}');
+    await File(path).writeAsBytes(bytes, flush: true);
+    final samples = await media.decodeAudio(path, rate: ffmpegDecodeRate);
+    return samples == null ? null : DecodedAudio(samples, ffmpegDecodeRate);
   } catch (_) {
     return null;
   } finally {

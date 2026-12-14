@@ -9,6 +9,8 @@ import '../editor/tool.dart';
 import '../ui/inspector/inspector.dart' show InspectorPage;
 import 'app_commands.dart';
 import 'tool_strip.dart';
+import 'touch.dart';
+import 'touch_menu.dart';
 
 /// Native macOS menu bar. Cmd-shortcuts live here (they become real menu
 /// key equivalents); single-key tool shortcuts are dispatched by the shell
@@ -90,6 +92,9 @@ class AppMenus extends StatelessWidget {
   SingleActivator _k(LogicalKeyboardKey k, {bool shift = false, bool alt = false}) =>
       SingleActivator(k, meta: _cmd, shift: shift, alt: alt);
 
+  /// The menu tree (also shown by the touch menu on iPad).
+  List<PlatformMenuItem> menus() => _menus();
+
   List<PlatformMenuItem> _menus() {
     final c = commands;
     final app = c.app;
@@ -114,11 +119,12 @@ class AppMenus extends StatelessWidget {
             PlatformProvidedMenuItemType.hideOtherApplications,
             PlatformProvidedMenuItemType.showAllApplications,
           ]),
-          _item(
-            'Quit Pompedin',
-            () => unawaited(app.window?.onRequestQuit?.call()),
-            key: _k(LogicalKeyboardKey.keyQ),
-          ),
+          if (!isTouchPlatform)
+            _item(
+              'Quit Pompedin',
+              () => unawaited(app.window?.onRequestQuit?.call()),
+              key: _k(LogicalKeyboardKey.keyQ),
+            ),
         ],
       ),
       PlatformMenu(
@@ -145,11 +151,12 @@ class AppMenus extends StatelessWidget {
           ),
           PlatformMenuItemGroup(
             members: [
-              _item(
-                'Close',
-                () => unawaited(app.window?.onRequestClose?.call()),
-                key: _k(LogicalKeyboardKey.keyW),
-              ),
+              if (!isTouchPlatform)
+                _item(
+                  'Close',
+                  () => unawaited(app.window?.onRequestClose?.call()),
+                  key: _k(LogicalKeyboardKey.keyW),
+                ),
               _item('Save', () => unawaited(app.save()), key: _k(LogicalKeyboardKey.keyS)),
               _item(
                 'Save As…',
@@ -384,7 +391,13 @@ class AppMenus extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([commands.app.keymap, commands.app]),
-      builder: (context, _) => PlatformMenuBar(menus: _menus(), child: child),
+      builder: (context, _) {
+        final menus = _menus();
+        if (!isTouchPlatform) return PlatformMenuBar(menus: menus, child: child);
+        // No system menu bar: keep the shortcuts for hardware keyboards; the
+        // toolbar's TouchMenuButton shows the menus themselves.
+        return CallbackShortcuts(bindings: menuShortcuts(menus), child: child);
+      },
     );
   }
 }

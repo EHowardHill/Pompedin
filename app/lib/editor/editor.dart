@@ -1,0 +1,220 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import '../core/document/document.dart';
+import '../core/model/project.dart';
+import '../core/util/color.dart';
+import 'tool.dart';
+import 'view_transform.dart';
+
+/// A vertex reference inside the active drawing: shape → subpath → segment.
+@immutable
+class VertexRef {
+  const VertexRef(this.shape, this.subpath, this.segment);
+  final int shape;
+  final int subpath;
+  final int segment;
+
+  @override
+  bool operator ==(Object other) =>
+      other is VertexRef &&
+      other.shape == shape &&
+      other.subpath == subpath &&
+      other.segment == segment;
+  @override
+  int get hashCode => Object.hash(shape, subpath, segment);
+}
+
+/// Soundtrack playback abstraction (implemented in `services/audio`).
+abstract class AudioEngine {
+  bool get loaded;
+  double get duration;
+
+  /// Per-frame peak amplitudes (0..1) for the waveform at [fps].
+  List<double> peaks(int fps);
+  Future<void> load(Asset? audio);
+  Future<void> play(double fromSeconds);
+  Future<void> playSnippet(double fromSeconds, double seconds);
+  Future<void> stop();
+
+  /// Current playback position, or null when not playing.
+  double? get position;
+  set volume(double v);
+  void dispose();
+}
+
+/// Workspace preferences that affect rendering/tools (persisted by the app).
+class WorkspacePrefs {
+  const WorkspacePrefs({
+    this.canvasBackground = Rgba.white,
+    this.transparentBackground = false,
+    this.legacyTablet = false,
+  });
+
+  final Rgba canvasBackground;
+  final bool transparentBackground;
+
+  /// "Smoothed (legacy tablets)": larger min point distance + C2 smoothing.
+  final bool legacyTablet;
+
+  WorkspacePrefs copyWith({
+    Rgba? canvasBackground,
+    bool? transparentBackground,
+    bool? legacyTablet,
+  }) => WorkspacePrefs(
+    canvasBackground: canvasBackground ?? this.canvasBackground,
+    transparentBackground: transparentBackground ?? this.transparentBackground,
+    legacyTablet: legacyTablet ?? this.legacyTablet,
+  );
+}
+
+typedef ToolFactory = Map<ToolId, CanvasTool> Function(Editor editor);
+
+/// UI-session state around a [Document]: tool, viewport, playback,
+/// vertex selection and workspace preferences.
+class Editor extends ChangeNotifier {
+  Editor({Document? doc, ToolFactory? tools, this.audio}) : doc = doc ?? Document() {
+    _tools = tools?.call(this) ?? const {};
+    this.doc.addListener(_onDoc);
+  }
+
+  final Document doc;
+  final AudioEngine? audio;
+  late Map<ToolId, CanvasTool> _tools;
+
+  ToolId _tool = ToolId.select;
+  ViewTransform _view = const ViewTransform();
+  bool _playing = false;
+  WorkspacePrefs _prefs = const WorkspacePrefs();
+
+  /// Vertex (point) editing mode for the select tool.
+  bool vertexMode = false;
+  Set<VertexRef> selectedVertices = {};
+
+  /// Bumped whenever the canvas must repaint without a document change
+  /// (tool previews, hover gizmos).
+  final ValueNotifier<int> overlayTick = ValueNotifier(0);
+
+  ToolId get tool => _tool;
+  CanvasTool? get activeTool => _tools[_tool];
+  CanvasTool? toolFor(ToolId id) => _tools[id];
+  ViewTransform get view => _view;
+  bool get playing => _playing;
+  WorkspacePrefs get prefs => _prefs;
+  Project get project => doc.project;
+
+  void _onDoc() => notifyListeners();
+
+  void setTool(ToolId t) {
+    if (t == _tool) return;
+    activeTool?.cancel();
+    _tool = t;
+    if (!t.isSelectFamily) {
+      doc.selection = {};
+      vertexMode = false;
+      selectedVertices = {};
+    }
+    notifyListeners();
+  }
+
+  set view(ViewTransform v) {
+    _view = v;
+    notifyListeners();
+  }
+
+  void setViewport(Size size) {
+    if (size == _view.viewport) return;
+    final first = _view.viewport == const ViewTransform().viewport;
+    _view = _view.copyWith(viewport: size);
+    if (first) _view = _view.fit(project.width, project.height);
+  }
+
+  void fitToScreen() => view = _view.fit(project.width, project.height);
+  void resetView() => view = _view.reset(project.width, project.height);
+
+  set prefs(WorkspacePrefs p) {
+    _prefs = p;
+    notifyListeners();
+  }
+
+  void repaintOverlay() => overlayTick.value++;
+
+  void clearSelection() {
+    doc.selection = {};
+    vertexMode = false;
+    selectedVertices = {};
+    doc.touch();
+  }
+
+  // ───────────────────────────── playback ─────────────────────────────
+
+  Duration? _playStart;
+  int _playStartFrame = 0;
+  int _playLength = 0;
+
+  void togglePlay() => _playing ? stop() : play();
+
+  void play() {
+    if (_playing) return;
+    activeTool?.cancel();
+    _playing = true;
+    _playStartFrame = doc.frame;
+    _playLength = project.length;
+    _playStart = null;
+    if (audio?.loaded ?? false) audio!.play(doc.frame / project.fps);
+    notifyListeners();
+  }
+
+  void stop() {
+    if (!_playing) return;
+    _playing = false;
+    audio?.stop();
+    notifyListeners();
+  }
+
+  /// Advances playback; called by the canvas ticker with elapsed time.
+  /// The audio clock is master while audio is playing.
+  void tick(Duration elapsed) {
+    if (!_playing) return;
+    _playStart ??= elapsed;
+    final fps = project.fps;
+    if (_playLength != project.length) {
+      _playLength = project.length;
+    }
+    int expected;
+    final pos = audio?.position;
+    if (pos != null) {
+      expected = (pos * fps).floor();
+    } else {
+      final secs = (elapsed - _playStart!).inMicroseconds / 1e6;
+      expected = _playStartFrame + (secs * fps).floor();
+    }
+    if (expected >= _playLength) {
+      expected = 0;
+      _playStartFrame = 0;
+      _playStart = elapsed;
+      if (audio?.loaded ?? false) audio!.play(0);
+    }
+    if (expected != doc.frame) doc.setPlaybackFrame(expected);
+  }
+
+  /// Scrub audio feedback when stepping frames while stopped.
+  void scrubAudio() {
+    final a = audio;
+    if (a == null || !a.loaded || _playing) return;
+    final fps = project.fps;
+    final at = doc.frame / fps;
+    if (at >= a.duration) return;
+    a.playSnippet(at, 1.5 / fps);
+  }
+
+  @override
+  void dispose() {
+    doc.removeListener(_onDoc);
+    for (final t in _tools.values) {
+      t.cancel();
+    }
+    overlayTick.dispose();
+    super.dispose();
+  }
+}

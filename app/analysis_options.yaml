@@ -1,0 +1,22 @@
+include: package:flutter_lints/flutter.yaml
+
+formatter:
+  page_width: 100
+
+analyzer:
+  language:
+    strict-casts: false
+  errors:
+    deprecated_member_use: ignore
+  exclude:
+    - build/**
+    - macos/**
+
+linter:
+  rules:
+    prefer_single_quotes: true
+    avoid_print: true
+    prefer_const_constructors: true
+    prefer_final_locals: true
+    unawaited_futures: true
+    always_declare_return_types: true

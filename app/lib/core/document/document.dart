@@ -585,8 +585,9 @@ class Document extends ChangeNotifier {
     }
     keySelection = {};
     apply(p, record: false);
-    if (!quiet)
+    if (!quiet) {
       notice(n > 0 ? '$n keyframe${n == 1 ? '' : 's'} deleted' : 'Target layers are locked');
+    }
   }
 
   /// Validates moving the selected keys by [df] frames and [dl] layer rows

@@ -79,9 +79,9 @@ void main() {
     test('mismatched segment counts keep A geometry but lerp width', () {
       final a = line(0, 0, 10, 0);
       final b = Drawing([
-        PathShape(
+        const PathShape(
           subpaths: [
-            BezierPath(const [Segment(Vec(0, 0)), Segment(Vec(5, 5)), Segment(Vec(9, 9))]),
+            BezierPath([Segment(Vec(0, 0)), Segment(Vec(5, 5)), Segment(Vec(9, 9))]),
           ],
           strokeWidth: 8,
         ),

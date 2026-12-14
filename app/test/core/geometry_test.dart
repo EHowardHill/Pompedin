@@ -62,7 +62,7 @@ void main() {
   });
 
   group('BezierPath', () {
-    final square = BezierPath(const [
+    final square = const BezierPath([
       Segment(Vec(0, 0)),
       Segment(Vec(10, 0)),
       Segment(Vec(10, 10)),

@@ -15,7 +15,7 @@ Project sample() {
   final shapes = <Shape>[
     PathShape(
       subpaths: [
-        BezierPath(const [
+        const BezierPath([
           Segment(Vec(0, 0), Vec.zero, Vec(3, 1)),
           Segment(Vec(10, 5), Vec(-2, -1)),
           Segment(Vec(4, 9)),
@@ -33,12 +33,12 @@ Project sample() {
       color: Rgba.black,
       points: [PressurePoint(Vec(1, 1), 2), PressurePoint(Vec(5, 5), 4, 45)],
     ),
-    TextureStroke(
-      guide: BezierPath(const [Segment(Vec(0, 0)), Segment(Vec(20, 0))]),
+    const TextureStroke(
+      guide: BezierPath([Segment(Vec(0, 0)), Segment(Vec(20, 0))]),
       texture: 'Cinemint Brush.png',
       color: Rgba.black,
       size: 6,
-      pressures: const [1, 2, 3],
+      pressures: [1, 2, 3],
       spacing: 40,
       seed: -12345,
     ),

@@ -189,7 +189,8 @@ void main() {
       );
       expect(find.text('Version 2.0.1'), findsOneWidget);
       expect(find.textContaining('Cinemint'), findsOneWidget);
-      expect(find.text('FFmpeg'), findsOneWidget);
+      expect(find.text('FFmpeg 9.0.2'), findsOneWidget);
+      expect(find.textContaining('LGPL 2.1+'), findsOneWidget);
       await tester.tap(find.text('Open Crash Reports Folder'));
       expect(opened, 1);
       await tester.tap(find.byKey(const Key('about.close')));

@@ -26,7 +26,11 @@ const thirdPartyNotices = [
   ),
   ThirdPartyNotice('image', 'Image encoding and decoding', 'MIT — © Brendan Duncan'),
   ThirdPartyNotice('audioplayers', 'Soundtrack playback', 'MIT — © Blue Fire'),
-  ThirdPartyNotice('FFmpeg', 'Used for MP4 export', 'GPLv3 / LGPL — © the FFmpeg developers'),
+  ThirdPartyNotice(
+    'FFmpeg 9.0.2',
+    'MP4 export and audio decoding',
+    'LGPL 2.1+ — © the FFmpeg developers',
+  ),
 ];
 
 /// Shows the About panel. [openCrashReports] adds the diagnostics button.

@@ -84,6 +84,18 @@ class FfmpegLocator {
     ...(commonPaths ?? (Platform.isWindows ? const <String>[] : defaultCommonPaths)),
   ];
 
+  final _encoders = <String, Future<Set<String>>>{};
+
+  /// Encoders compiled into the ffmpeg at [exe] (cached per path).
+  Future<Set<String>> encoders(String exe) => _encoders.putIfAbsent(exe, () async {
+    try {
+      final r = await Process.run(exe, ['-hide_banner', '-encoders']);
+      return parseEncoders('${r.stdout}');
+    } on Object {
+      return <String>{};
+    }
+  });
+
   /// The ffmpeg path, or null when none is found. Cached after the first
   /// successful lookup.
   Future<String?> locate() {
@@ -133,6 +145,48 @@ class FfmpegLocator {
   }
 }
 
+/// H.264 encoders Pompedin can drive, in order of preference.
+enum H264Encoder {
+  /// Apple VideoToolbox (hardware; part of LGPL builds on macOS).
+  videotoolbox('h264_videotoolbox'),
+
+  /// x264 (GPL builds, e.g. Homebrew or Linux distributions).
+  x264('libx264'),
+
+  /// Cisco OpenH264 (BSD; some LGPL builds on Linux/Windows).
+  openh264('libopenh264');
+
+  const H264Encoder(this.ffmpegName);
+  final String ffmpegName;
+
+  /// Best encoder among [available] (names from `ffmpeg -encoders`).
+  static H264Encoder? pick(Set<String> available) {
+    for (final e in values) {
+      if (available.contains(e.ffmpegName)) return e;
+    }
+    return null;
+  }
+}
+
+/// Parses `ffmpeg -hide_banner -encoders` output into encoder names.
+Set<String> parseEncoders(String output) {
+  final names = <String>{};
+  final line = RegExp(r'^\s*[VAS][F.][S.][X.][B.][D.]\s+(\S+)');
+  for (final l in output.split(RegExp(r'\r?\n'))) {
+    final m = line.firstMatch(l);
+    if (m != null && m.group(1) != '=') names.add(m.group(1)!);
+  }
+  return names;
+}
+
+/// Target video bitrate (kbit/s) for hardware encoders that don't offer a
+/// constant-quality mode everywhere: ~0.25 bits per pixel per frame, which
+/// keeps flat-colour animation crisp, clamped to 2–60 Mbit/s.
+int videoBitrateKbps(int width, int height, int fps) {
+  final bits = width * height * (fps < 1 ? 1 : fps) * 0.25;
+  return (bits / 1000).round().clamp(2000, 60000);
+}
+
 /// FFmpeg arguments for encoding raw RGBA frames piped on stdin into an
 /// H.264 MP4 (spec §4.4, with range/scale support and stdin piping).
 List<String> buildMp4Args({
@@ -141,11 +195,13 @@ List<String> buildMp4Args({
   required int fps,
   required int frameCount,
   required String outputPath,
+  H264Encoder encoder = H264Encoder.videotoolbox,
   String? audioPath,
   double audioVolume = 1,
 }) {
   final rate = fps < 1 ? 1 : fps;
   final duration = frameCount / rate;
+  final kbps = videoBitrateKbps(width, height, rate);
   return [
     '-y',
     '-hide_banner',
@@ -162,13 +218,27 @@ List<String> buildMp4Args({
     if (audioPath != null) ...['-i', audioPath],
     if (audioPath != null) ...['-map', '0:v:0', '-map', '1:a:0?'],
     '-c:v',
-    'libx264',
+    encoder.ffmpegName,
     '-pix_fmt',
     'yuv420p',
-    '-preset',
-    'medium',
-    '-crf',
-    '18',
+    ...switch (encoder) {
+      // allow_sw: fall back to Apple's software encoder when no hardware
+      // session is available (VMs, CI runners).
+      H264Encoder.videotoolbox => [
+        '-b:v',
+        '${kbps}k',
+        '-maxrate',
+        '${kbps * 3 ~/ 2}k',
+        '-bufsize',
+        '${kbps * 2}k',
+        '-profile:v',
+        'high',
+        '-allow_sw',
+        '1',
+      ],
+      H264Encoder.x264 => ['-preset', 'medium', '-crf', '18'],
+      H264Encoder.openh264 => ['-b:v', '${kbps}k'],
+    },
     '-vf',
     'pad=ceil(iw/2)*2:ceil(ih/2)*2',
     if (audioPath != null) ...[

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pompedin/services/export/ffmpeg.dart';
 
@@ -15,7 +17,8 @@ void main() {
         a.join(' '),
         [
           '-y -hide_banner -f rawvideo -pix_fmt rgba -s 640x480 -r 12 -i -',
-          '-c:v libx264 -pix_fmt yuv420p -preset medium -crf 18',
+          '-c:v h264_videotoolbox -pix_fmt yuv420p',
+          '-b:v 2000k -maxrate 3000k -bufsize 4000k -profile:v high -allow_sw 1',
           '-vf pad=ceil(iw/2)*2:ceil(ih/2)*2 -t 2.0000 -movflags +faststart /out/a.mp4',
         ].join(' '),
       );
@@ -42,9 +45,69 @@ void main() {
       expect(a.last, '/o.mp4');
     });
 
+    test('per-encoder quality settings', () {
+      String args(H264Encoder e) => buildMp4Args(
+        width: 1920,
+        height: 1080,
+        fps: 24,
+        frameCount: 24,
+        outputPath: 'o.mp4',
+        encoder: e,
+      ).join(' ');
+      expect(
+        args(H264Encoder.videotoolbox),
+        contains('-c:v h264_videotoolbox -pix_fmt yuv420p -b:v 12442k'),
+      );
+      expect(
+        args(H264Encoder.x264),
+        contains('-c:v libx264 -pix_fmt yuv420p -preset medium -crf 18'),
+      );
+      expect(args(H264Encoder.openh264), contains('-c:v libopenh264 -pix_fmt yuv420p -b:v 12442k'));
+    });
+
+    test('bitrate scales with size and is clamped', () {
+      expect(videoBitrateKbps(1920, 1080, 24), 12442);
+      expect(videoBitrateKbps(320, 240, 12), 2000);
+      expect(videoBitrateKbps(3840, 2160, 60), 60000);
+    });
+
     test('duration formatting', () {
       final a = buildMp4Args(width: 2, height: 2, fps: 24, frameCount: 10, outputPath: 'x');
       expect(a[a.indexOf('-t') + 1], '0.4167');
+    });
+  });
+
+  group('encoder detection', () {
+    const sample = '''
+Encoders:
+ V..... = Video
+ A..... = Audio
+ ------
+ V....D h264_videotoolbox    VideoToolbox H.264 Encoder (codec h264)
+ V....D libx264              libx264 H.264 / AVC (codec h264)
+ A....D aac                  AAC (Advanced Audio Coding)
+''';
+
+    test('parses encoder names', () {
+      expect(parseEncoders(sample), {'h264_videotoolbox', 'libx264', 'aac'});
+    });
+
+    test('prefers VideoToolbox, then x264, then OpenH264', () {
+      expect(H264Encoder.pick({'libx264', 'h264_videotoolbox'}), H264Encoder.videotoolbox);
+      expect(H264Encoder.pick({'libx264', 'libopenh264'}), H264Encoder.x264);
+      expect(H264Encoder.pick({'libopenh264'}), H264Encoder.openh264);
+      expect(H264Encoder.pick({'aac', 'mpeg4'}), isNull);
+    });
+
+    test('the bundled binary is LGPL with VideoToolbox', () async {
+      final bin = File('macos/ffmpeg/ffmpeg-arm64');
+      if (!Platform.isMacOS || !bin.existsSync()) return;
+      final l = await Process.run(bin.path, ['-hide_banner', '-L']);
+      expect('${l.stdout}', contains('GNU Lesser General Public'));
+      expect('${l.stdout}', isNot(contains('GNU General Public License as published')));
+      final enc = await FfmpegLocator().encoders(bin.path);
+      expect(H264Encoder.pick(enc), H264Encoder.videotoolbox);
+      expect(enc, contains('aac'));
     });
   });
 

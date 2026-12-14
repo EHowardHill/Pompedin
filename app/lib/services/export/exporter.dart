@@ -291,6 +291,13 @@ class Exporter {
 
     final exe = await ffmpeg.locate();
     if (exe == null) throw ExportException(FfmpegLocator.notFoundMessage);
+    final encoder = H264Encoder.pick(await ffmpeg.encoders(exe));
+    if (encoder == null) {
+      throw ExportException(
+        'The FFmpeg at $exe has no H.264 encoder (VideoToolbox, x264 or OpenH264). '
+        'Install a full FFmpeg build and try again.',
+      );
+    }
     cancel?.check();
 
     Directory? tmp;
@@ -310,6 +317,7 @@ class Exporter {
         fps: p.fps,
         frameCount: r.count,
         outputPath: outputPath,
+        encoder: encoder,
         audioPath: audioPath,
         audioVolume: audioVolume ?? p.audioVolume,
       );

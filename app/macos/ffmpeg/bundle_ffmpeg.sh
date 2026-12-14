@@ -10,6 +10,7 @@ for c in "$POMPEDIN_FFMPEG" "$PROJECT_DIR/ffmpeg/ffmpeg-arm64"; do
     mkdir -p "$DEST"
     cp -f "$c" "$DEST/ffmpeg"
     chmod +x "$DEST/ffmpeg"
+    cp -f "$PROJECT_DIR/ffmpeg/LICENSE-FFMPEG.txt" "$DEST/LICENSE-FFMPEG.txt" 2>/dev/null || true
     if [ -n "$EXPANDED_CODE_SIGN_IDENTITY" ]; then
       codesign --force --sign "$EXPANDED_CODE_SIGN_IDENTITY" --timestamp=none "$DEST/ffmpeg" || true
     fi

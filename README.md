@@ -21,6 +21,6 @@ branch), and 1.x `.json` projects open directly in 2.0.
 
 ## License
 
-BSD 3-Clause — see [LICENSE](LICENSE). The macOS build bundles a GPL build of
-FFmpeg as a separate executable; see
+BSD 3-Clause — see [LICENSE](LICENSE). The macOS build bundles an LGPL build
+of FFmpeg (VideoToolbox encoding) as a separate executable; see
 [app/macos/ffmpeg/LICENSING.md](app/macos/ffmpeg/LICENSING.md).

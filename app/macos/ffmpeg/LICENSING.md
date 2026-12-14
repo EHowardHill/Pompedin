@@ -5,29 +5,42 @@ process. The macOS build copies `ffmpeg-arm64` from this folder into
 `Pompedin.app/Contents/Resources/ffmpeg` (see `bundle_ffmpeg.sh`). Set
 `POMPEDIN_FFMPEG=/path/to/ffmpeg` to bundle a different binary.
 
-## The pinned binary
+## The bundled binary
 
 | | |
 |---|---|
-| File | `ffmpeg-arm64` (Apple Silicon, ~60 MB, static) |
-| Version | `N-123388-g5085432f8b` from martin-riedl.de |
-| Configuration | includes `--enable-gpl` (libx264 etc.) |
+| File | `ffmpeg-arm64` — Apple Silicon, static, ~4.8 MB |
+| Source | unmodified [FFmpeg 9.0.2](https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz) (SHA-256 `8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e`) |
+| Build | `build_ffmpeg.sh` in this folder (exact configure flags) |
+| License | **LGPL 2.1 or later** — no `--enable-gpl`, no non-free parts |
+| Video | `h264_videotoolbox` / `hevc_videotoolbox` (Apple hardware encoder) |
+| Audio | FFmpeg's native AAC encoder; MP3/AAC/FLAC/ALAC/Vorbis/Opus/PCM decoders |
+| Links | macOS system libraries and frameworks only |
 
-Intel Macs and other platforms are not bundled; the app looks for a system
-FFmpeg (`/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, then `PATH`) and
-shows an install hint if none is found.
+Intel Macs aren't covered by this binary; the app then uses a system FFmpeg
+(`/opt/homebrew/bin`, `/usr/local/bin`, `/usr/bin`, then `PATH`).
 
-## License
+## Encoder selection
 
-This is a **GPL** build of FFmpeg. Pompedin only runs it as a separate
-executable (no linking), but distributing the binary still carries the GPL's
-obligations for FFmpeg itself:
+At export time the app asks the FFmpeg it found which encoders it has
+(`ffmpeg -encoders`) and uses, in order: `h264_videotoolbox`, `libx264`,
+`libopenh264`. VideoToolbox encodes at ~0.25 bits/pixel/frame (2–60 Mbit/s)
+with `-allow_sw 1`, so it also works where no hardware encoder is available.
+A system FFmpeg that happens to be a GPL build (e.g. Homebrew's) is only
+*used* when present, never distributed with the app.
 
-- ship FFmpeg's license text (`LICENSE-FFMPEG.txt`, mentioned in About);
-- offer the corresponding FFmpeg source for the exact build, e.g. by linking
-  the builder's source/config page in release notes;
-- don't imply the FFmpeg binary is covered by Pompedin's BSD license.
+## Obligations when distributing
 
-To avoid GPL obligations entirely, bundle an LGPL build (no
-`--enable-gpl`, no libx264) and switch the encoder from `libx264` to
-`h264_videotoolbox` in `lib/services/export/ffmpeg.dart`.
+FFmpeg runs as a separate executable (no linking), and the LGPL applies to
+FFmpeg itself, not to Pompedin. To comply when shipping Pompedin.app:
+
+- include FFmpeg's license (`LICENSE-FFMPEG.txt`, copied next to the binary;
+  the About window credits FFmpeg under LGPL 2.1+);
+- make the corresponding source available: the unmodified tarball above plus
+  `build_ffmpeg.sh` are the complete source and build instructions;
+- let users replace the binary — they can, by swapping
+  `Contents/Resources/ffmpeg` (or building with `POMPEDIN_FFMPEG`).
+
+Patent licensing for H.264/AAC is handled by Apple's system encoders for
+VideoToolbox output; FFmpeg's native AAC encoder carries the usual AAC
+patent caveats for commercial distribution.

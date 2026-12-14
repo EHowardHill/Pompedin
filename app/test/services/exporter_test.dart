@@ -193,6 +193,35 @@ void main() {
     });
   });
 
+  testWidgets('MP4 with the bundled LGPL ffmpeg (VideoToolbox)', (tester) async {
+    final bin = File('macos/ffmpeg/ffmpeg-arm64').absolute.path;
+    if (!Platform.isMacOS || !File(bin).existsSync()) {
+      markTestSkipped('bundled ffmpeg is macOS-only');
+      return;
+    }
+    await tester.runAsync(() async {
+      final e = Exporter(
+        exporter.renderer,
+        ffmpeg: FfmpegLocator(
+          resolvedExecutable: '/nonexistent/Pompedin',
+          commonPaths: [bin],
+          searchPath: () async => null,
+        ),
+      );
+      final out = '${dir.path}/bundled.mp4';
+      await e.exportMp4(
+        testProject(
+          audio: Asset(id: 'a', bytes: sineWav(seconds: 2), name: 'tone.wav'),
+        ),
+        out,
+        background: Rgba.white,
+      );
+      final info = (await Process.run(bin, ['-hide_banner', '-i', out])).stderr as String;
+      expect(info, contains('h264 (High)'));
+      expect(info, contains('aac'));
+    });
+  });
+
   testWidgets('MP4 via ffmpeg (skipped without ffmpeg)', (tester) async {
     await tester.runAsync(() async {
       final exe = await FfmpegLocator().locate();

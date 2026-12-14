@@ -9,7 +9,8 @@ It replaces the Tauri/Paper.js 1.x app.
 - Flutter **3.50.1** (stable) — `brew install --cask flutter`
 - Xcode (for macOS builds)
 - FFmpeg for MP4 export and non-WAV audio waveforms. The macOS build
-  bundles the pinned `macos/ffmpeg/ffmpeg-arm64` into
+  bundles a minimal LGPL build with VideoToolbox (`macos/ffmpeg/ffmpeg-arm64`,
+  rebuilt by `macos/ffmpeg/build_ffmpeg.sh`) into
   `Pompedin.app/Contents/Resources/ffmpeg` (override with `$POMPEDIN_FFMPEG`;
   see [the licensing note](macos/ffmpeg/LICENSING.md)). Without a bundled
   binary the app falls back to a system FFmpeg (`brew install ffmpeg`).
